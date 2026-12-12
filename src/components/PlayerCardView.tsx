@@ -1,8 +1,10 @@
 import React from 'react';
 import { Star } from 'lucide-react';
+import { CountryFlagSvg, getPlayerNationality } from '../data/nationalities';
 import { TEAM_MAP } from '../data/teams';
 import { CardRarity, PlayerCard } from '../types/game';
 import { ClubCrest } from './ClubCrest';
+import { PlayerFaceThumbnail } from './SquadVisuals';
 
 interface PlayerCardViewProps {
   card: PlayerCard;
@@ -93,6 +95,7 @@ export const PlayerCardView: React.FC<PlayerCardViewProps> = ({
   const team = TEAM_MAP[card.clubId];
   const primaryHex = team?.primaryColor ?? '#1D4ED8';
   const secondaryHex = team?.secondaryColor ?? '#F59E0B';
+  const nat = getPlayerNationality(card);
 
   const widthClass =
     size === 'sm'
@@ -194,14 +197,17 @@ export const PlayerCardView: React.FC<PlayerCardViewProps> = ({
             </p>
           </div>
           <div className="flex flex-col items-end gap-0.5">
-            <ClubCrest teamId={card.clubId} size={size === 'lg' ? 30 : 22} />
+            <div className="flex items-center gap-1">
+              <CountryFlagSvg code={nat.code} title={nat.country} className="h-2.5 w-3.5" />
+              <ClubCrest teamId={card.clubId} size={size === 'lg' ? 28 : 20} />
+            </div>
             <span className="font-mono-tabular text-[10px] font-bold text-slate-300">
               #{card.number}
             </span>
           </div>
         </div>
 
-        {/* Portrait Photo or Stylized Athlete Kit Core */}
+        {/* Portrait Photo or Realistic Athlete Bust */}
         <div
           className={`relative z-10 my-2 w-full overflow-hidden rounded-lg border border-white/15 bg-black/35 ${portraitHeight}`}
         >
@@ -225,30 +231,11 @@ export const PlayerCardView: React.FC<PlayerCardViewProps> = ({
                 background: `radial-gradient(circle at 50% 35%, ${primaryHex}88 0%, rgba(7,12,20,0.95) 75%)`,
               }}
             >
-              {/* Stylized Football Jersey Emblem */}
-              <svg
-                viewBox="0 0 80 76"
-                className="h-16 w-16 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
-                aria-hidden="true"
-              >
-                <path
-                  d="M24 12 L10 22 L17 34 L24 29 L24 64 L56 64 L56 29 L63 34 L70 22 L56 12 L48 16 C43 19 37 19 32 16 Z"
-                  fill={primaryHex}
-                  stroke={secondaryHex}
-                  strokeWidth="2.5"
-                />
-                <text
-                  x="40"
-                  y="45"
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize="16"
-                  fontWeight="800"
-                  fontFamily="Barlow Condensed, sans-serif"
-                >
-                  {card.number}
-                </text>
-              </svg>
+              <PlayerFaceThumbnail
+                card={card}
+                kitPrimary={primaryHex}
+                kitSecondary={secondaryHex}
+              />
             </div>
           )}
 
@@ -266,8 +253,8 @@ export const PlayerCardView: React.FC<PlayerCardViewProps> = ({
             >
               {card.name}
             </p>
-            <p className="text-[9px] font-semibold text-amber-200/80 truncate">
-              {card.clubName}
+            <p className="text-[9px] font-semibold text-amber-200/85 truncate">
+              {nat.country} · {card.clubName}
             </p>
           </div>
         </div>

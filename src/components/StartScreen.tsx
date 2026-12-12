@@ -24,6 +24,7 @@ import {
   DailyLeaderboardEntry,
   GraphicsQuality,
   MainSection,
+  MatchDurationOption,
   MissionDef,
   PackTierId,
   PlayerCard,
@@ -83,8 +84,10 @@ interface StartScreenProps {
   onStartAiMatch: () => void;
   onStartTrainingMatch: () => void;
   onStartPracticePenalty: () => void;
-  onCreatePvpRoom: () => void;
+  onCreatePvpRoom: (isPrivate?: boolean) => void;
+  onQuickMatchPvp?: () => void;
   onJoinPvpRoom: (code: string) => void;
+  onSetPvpReady?: (ready: boolean) => void;
   onStartPvpMatch: () => void;
   onLeavePvpRoom: () => void;
   onClaimSpinReward: (reward: { coins?: number; xp?: number; card?: PlayerCard }) => void;
@@ -104,17 +107,23 @@ interface StartScreenProps {
   onExchangeGems: (gemCost: number, coinsGain: number, xpGain: number, label: string) => void;
   onClaimMission: (mission: MissionDef) => void;
   onMarkNotificationsRead: (ids: string[]) => void;
-  onStartPenalty: () => void;
+  onStartPenalty: (takerCardId?: string, gkCardId?: string) => void;
   onSaveSquad: (payload: SquadSavePayload) => void;
   onUpdateUsername: (name: string) => void;
   onToggleMute: () => void;
-  onRewatchIntro: () => void;
+  preferredMatchDuration?: MatchDurationOption;
+  onChangeMatchDuration?: (duration: MatchDurationOption) => void;
 }
 
-const TOP_NAV_TABS: { id: 'home' | 'shop' | 'academy' | 'extras'; label: string; target: MainSection }[] = [
+const TOP_NAV_TABS: {
+  id: 'home' | 'match' | 'missions' | 'shop' | 'extras';
+  label: string;
+  target: MainSection;
+}[] = [
   { id: 'home', label: 'HOME', target: 'home' },
+  { id: 'match', label: 'MATCH', target: 'match' },
+  { id: 'missions', label: 'MISSIONS', target: 'missions' },
   { id: 'shop', label: 'SHOP', target: 'shop' },
-  { id: 'academy', label: 'ACADEMY', target: 'collection' },
   { id: 'extras', label: 'EXTRAS', target: 'extras' },
 ];
 
@@ -152,7 +161,9 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   onStartTrainingMatch,
   onStartPracticePenalty,
   onCreatePvpRoom,
+  onQuickMatchPvp,
   onJoinPvpRoom,
+  onSetPvpReady,
   onStartPvpMatch,
   onLeavePvpRoom,
   onClaimSpinReward,
@@ -166,7 +177,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   onSaveSquad,
   onUpdateUsername,
   onToggleMute,
-  onRewatchIntro,
+  preferredMatchDuration = 180,
+  onChangeMatchDuration,
 }) => {
   const countdown = useLegendsCountdown();
   const { isMobileLandscape, isUltraCompactLandscape, isMobilePortrait } = useViewportMode();
@@ -245,17 +257,24 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     (n) => !profile.readNotificationIds.includes(n.id)
   ).length;
 
-  const isNavActive = (tabId: 'home' | 'shop' | 'academy' | 'extras') => {
+  const isNavActive = (tabId: 'home' | 'match' | 'missions' | 'shop' | 'extras') => {
     if (tabId === 'home') return activeSection === 'home';
-    if (tabId === 'shop') return activeSection === 'shop' || activeSection === 'legend-pack';
-    if (tabId === 'academy') return activeSection === 'collection';
+    if (tabId === 'match') return activeSection === 'match';
+    if (tabId === 'missions') return activeSection === 'missions';
+    if (tabId === 'shop') {
+      return activeSection === 'shop' || activeSection === 'legend-pack' || activeSection === 'spin';
+    }
     if (tabId === 'extras') return activeSection === 'extras';
     return false;
   };
 
   const handleTopNavClick = (target: MainSection) => {
     setNotifOpen(false);
-    onSelectSection(target);
+    if (target === 'match') {
+      onOpenMatchMode('choose');
+    } else {
+      onSelectSection(target);
+    }
   };
 
   // Bottom 5 mode cards matching the landscape eFootball hub: Match, My Team, Contracts, Missions, Daily Game
@@ -323,6 +342,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   ];
 
   const isLandscapeHome = isMobileLandscape && activeSection === 'home';
+  const isZeroScrollMobileHome = (isMobileLandscape || isMobilePortrait) && activeSection === 'home';
   const containerWidthClass = isMobileLandscape
     ? 'w-full max-w-none px-3'
     : 'mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8';
@@ -330,7 +350,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   return (
     <div
       className={`relative z-10 flex w-full flex-col text-slate-100 overflow-x-hidden safe-area-shell ${
-        isMobileLandscape
+        isMobileLandscape || isZeroScrollMobileHome
           ? 'h-[100dvh] w-[100dvw] overflow-hidden'
           : 'min-h-[100dvh]'
       }`}
@@ -528,11 +548,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         </div>
       </header>
 
-      {/* SEGMENTED NAVIGATION BAR: HOME, SHOP, ACADEMY, EXTRAS */}
+      {/* SEGMENTED NAVIGATION BAR: HOME, MATCH, MISSIONS, SHOP, EXTRAS */}
       <div className={`relative z-20 shrink-0 ${containerWidthClass}`}>
         <nav
           aria-label="Primary Navigation"
-          className={`grid grid-cols-4 items-center rounded-full border border-white/12 bg-[#040A14]/80 shadow-[0_8px_24px_rgba(0,0,0,0.45)] ${
+          className={`grid grid-cols-5 items-center rounded-full border border-white/12 bg-[#040A14]/80 shadow-[0_8px_24px_rgba(0,0,0,0.45)] ${
             isMobileLandscape ? 'p-0.5' : 'p-1'
           }`}
         >
@@ -543,10 +563,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => handleTopNavClick(tab.target)}
-                className={`flex items-center justify-center rounded-full font-extrabold tracking-[0.14em] uppercase transition-all whitespace-nowrap ${
+                className={`flex items-center justify-center rounded-full font-extrabold tracking-[0.08em] sm:tracking-[0.14em] uppercase transition-all whitespace-nowrap ${
                   isMobileLandscape
-                    ? 'min-h-[28px] px-2 py-1 text-[10px]'
-                    : 'min-h-[34px] sm:min-h-[38px] px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs'
+                    ? 'min-h-[28px] px-1.5 py-1 text-[10px]'
+                    : 'min-h-[34px] sm:min-h-[38px] px-1 sm:px-4 py-1.5 text-[10px] sm:text-xs'
                 } ${
                   active
                     ? 'bg-gradient-to-r from-slate-200 via-white to-cyan-100 text-slate-950 shadow-[0_0_20px_rgba(255,255,255,0.35)]'
@@ -563,14 +583,24 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       {/* MAIN STAGE */}
       <main
         className={`relative z-10 flex flex-1 min-h-0 flex-col ${containerWidthClass} ${
-          isLandscapeHome
-            ? 'justify-between overflow-hidden py-1.5'
-            : isMobileLandscape
-              ? 'overflow-y-auto overflow-x-hidden no-scrollbar py-2.5'
-              : 'justify-center py-4 sm:py-5'
+          isZeroScrollMobileHome
+            ? 'justify-between overflow-hidden py-1.5 sm:py-2'
+            : isMobileLandscape &&
+                (activeSection === 'spin' ||
+                  activeSection === 'shop' ||
+                  activeSection === 'legend-pack' ||
+                  activeSection === 'club')
+              ? 'overflow-y-auto overflow-x-hidden no-scrollbar py-1'
+              : isMobileLandscape
+                ? 'overflow-y-auto overflow-x-hidden no-scrollbar py-2.5'
+                : 'justify-center py-4 sm:py-5'
         }`}
       >
-        {activeSection !== 'home' && activeSection !== 'legend-pack' && activeSection !== 'club' && (
+        {activeSection !== 'home' &&
+          activeSection !== 'legend-pack' &&
+          activeSection !== 'club' &&
+          activeSection !== 'spin' &&
+          activeSection !== 'shop' && (
           <div className={isMobileLandscape ? 'mb-2 shrink-0' : 'mb-4 shrink-0'}>
             <button
               type="button"
@@ -587,8 +617,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         {activeSection === 'home' && (
           <div
             className={`flex flex-col ${
-              isMobileLandscape
-                ? 'flex-1 min-h-0 justify-between gap-1.5'
+              isZeroScrollMobileHome
+                ? 'flex-1 min-h-0 justify-between gap-2'
                 : 'gap-4 sm:gap-5'
             }`}
           >
@@ -600,18 +630,16 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               onKeyDown={(e) => e.key === 'Enter' && onSelectSection('legend-pack')}
               aria-label="Open Legends Special Pack details"
               className={`group relative cursor-pointer overflow-hidden border border-cyan-400/40 bg-[#040B18] shadow-[0_20px_55px_rgba(0,0,0,0.65)] transition-all duration-300 hover:border-cyan-300/80 hover:shadow-[0_24px_70px_rgba(6,182,212,0.28)] ${
-                isMobileLandscape
+                isZeroScrollMobileHome
                   ? 'flex-1 min-h-0 rounded-2xl flex items-center'
                   : 'rounded-2xl sm:rounded-3xl'
               }`}
             >
               <div
                 className={`relative flex w-full items-center ${
-                  isMobileLandscape
+                  isZeroScrollMobileHome
                     ? 'h-full min-h-0'
-                    : isMobilePortrait
-                      ? 'min-h-[215px]'
-                      : 'min-h-[280px] sm:min-h-[325px] lg:min-h-[360px]'
+                    : 'min-h-[280px] sm:min-h-[325px] lg:min-h-[360px]'
                 }`}
               >
                 <img
@@ -740,8 +768,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                         isMobileLandscape
                           ? 'flex-col items-center justify-center rounded-2xl px-2 py-2 text-center'
                           : isMobilePortrait && idx === bottomDockTiles.length - 1
-                            ? 'flex-row items-center justify-center gap-3 rounded-2xl px-4 py-3 text-left'
-                            : 'flex-col items-center justify-between rounded-2xl p-3.5 sm:p-4 text-center'
+                            ? 'flex-row items-center justify-center gap-3 rounded-2xl px-3 py-2 text-left'
+                            : isMobilePortrait
+                              ? 'flex-col items-center justify-center rounded-2xl px-2.5 py-2 text-center'
+                              : 'flex-col items-center justify-between rounded-2xl p-3.5 sm:p-4 text-center'
                       }`}
                     >
                       <div
@@ -752,7 +782,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                       {tile.badge && (
                         <span
                           className={`absolute rounded-full bg-rose-500 font-mono-tabular font-extrabold text-white shadow ${
-                            isMobileLandscape
+                            isMobileLandscape || isMobilePortrait
                               ? 'right-1.5 top-1.5 px-1.5 py-0.2 text-[9px]'
                               : 'right-2.5 top-2.5 px-2 py-0.5 text-[10px]'
                           }`}
@@ -765,7 +795,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                         className={`relative z-10 flex items-center justify-center rounded-xl bg-black/25 ring-1 ring-white/30 transition-transform duration-200 group-hover:scale-110 shrink-0 ${
                           isUltraCompactLandscape
                             ? 'h-7 w-7'
-                            : isMobileLandscape
+                            : isMobileLandscape || isMobilePortrait
                               ? 'h-8 w-8'
                               : 'h-11 w-11 sm:h-12 sm:w-12 rounded-2xl'
                         }`}
@@ -774,7 +804,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                           className={
                             isUltraCompactLandscape
                               ? 'h-3.5 w-3.5 text-white'
-                              : isMobileLandscape
+                              : isMobileLandscape || isMobilePortrait
                                 ? 'h-4 w-4 text-white'
                                 : 'h-5 w-5 sm:h-6 sm:w-6 text-white'
                           }
@@ -783,10 +813,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
                       <div
                         className={`relative z-10 ${
-                          isMobileLandscape
+                          isMobileLandscape || (isMobilePortrait && idx < bottomDockTiles.length - 1)
                             ? 'mt-1 space-y-0'
                             : isMobilePortrait && idx === bottomDockTiles.length - 1
-                              ? 'space-y-0.5'
+                              ? 'space-y-0'
                               : 'mt-2.5 sm:mt-3 space-y-0.5'
                         }`}
                       >
@@ -794,7 +824,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                           className={`font-display font-extrabold tracking-wide text-white leading-tight ${
                             isUltraCompactLandscape
                               ? 'text-xs'
-                              : isMobileLandscape
+                              : isMobileLandscape || isMobilePortrait
                                 ? 'text-sm'
                                 : 'text-base sm:text-lg lg:text-xl'
                           }`}
@@ -829,6 +859,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               useMyClubXI={useMyClubXI}
               myClubOvr={myClubOvr}
               difficulty={difficulty}
+              matchDuration={preferredMatchDuration}
               weatherPreset={weatherPreset}
               graphicsQuality={graphicsQuality}
               pvpState={pvpState}
@@ -842,13 +873,16 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               onSelectOpponent={onSelectOpponent}
               onToggleUseMyClubXI={onToggleUseMyClubXI}
               onChangeDifficulty={onChangeDifficulty}
+              onChangeMatchDuration={onChangeMatchDuration}
               onChangeWeatherPreset={onChangeWeatherPreset}
               onChangeGraphicsQuality={onChangeGraphicsQuality}
               onStartAiMatch={onStartAiMatch}
               onStartTrainingMatch={onStartTrainingMatch}
               onStartPracticePenalty={onStartPracticePenalty}
               onCreatePvpRoom={onCreatePvpRoom}
+              onQuickMatchPvp={onQuickMatchPvp}
               onJoinPvpRoom={onJoinPvpRoom}
+              onSetPvpReady={onSetPvpReady}
               onStartPvpMatch={onStartPvpMatch}
               onLeavePvpRoom={onLeavePvpRoom}
               onBackHome={() => onSelectSection('home')}
@@ -906,12 +940,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             cameraMode={cameraMode}
             graphicsQuality={graphicsQuality}
             weatherPreset={weatherPreset}
+            matchDuration={preferredMatchDuration}
             leaderboard={leaderboard}
             onToggleMute={onToggleMute}
             onChangeCameraMode={onChangeCameraMode}
             onChangeGraphicsQuality={onChangeGraphicsQuality}
             onChangeWeatherPreset={onChangeWeatherPreset}
-            onRewatchIntro={onRewatchIntro}
+            onChangeMatchDuration={onChangeMatchDuration}
             onNavigateSection={onSelectSection}
           />
         )}
@@ -929,6 +964,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             onOpenPack={onOpenPack}
             onOpenMultiPack={onOpenMultiPack}
             onGoToClub={() => onSelectSection('club')}
+            onBackHome={() => onSelectSection('home')}
           />
         )}
 
@@ -940,6 +976,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             dailyBestScore={
               profile.dailyPenaltyDate === todayKey ? profile.dailyPenaltyBestScore : 0
             }
+            collectionIds={profile.collectionIds}
             onStartPenalty={onStartPenalty}
           />
         )}

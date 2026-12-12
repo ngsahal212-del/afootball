@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   Coins,
   Gift,
-  Shield,
   Sparkles,
   Volume2,
   VolumeX,
@@ -13,19 +11,16 @@ import {
   CARD_MAP,
   PACK_TIERS,
   PLAYER_CARDS,
-  WORLD_CLASSICS_IMAGE,
   getFeaturedThreeForPack,
-  getShowcaseCardsForPack,
+  getPackRoster,
   rollCardFromPack,
   rollTenCardsFromPack,
 } from '../data/cards';
 import { CardRarity, PackTierId, PlayerCard } from '../types/game';
+import { useViewportMode } from '../utils/viewport';
+import { CompactPackBanner } from './CompactPackBanner';
 import { PackOpeningCinema } from './PackOpeningCinema';
-import {
-  AllPlayersCollectionView,
-  FeaturedPlayersDetailView,
-  PackBrowseBoxes,
-} from './PackPlayerBrowser';
+import { AllPlayersCollectionView } from './PackPlayerBrowser';
 import { PlayerCardView } from './PlayerCardView';
 
 interface SpinPacksPanelProps {
@@ -44,6 +39,7 @@ interface SpinPacksPanelProps {
     duplicateCount: number
   ) => void;
   onGoToClub?: () => void;
+  onBackHome?: () => void;
 }
 
 interface WheelSlice {
@@ -76,23 +72,21 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
   onOpenPack,
   onOpenMultiPack,
   onGoToClub,
+  onBackHome,
 }) => {
+  const { isMobileLandscape } = useViewportMode();
   const [activeTab, setActiveTab] = useState<'spin-skip' | 'free-wheel' | 'collection'>(
     'spin-skip'
   );
   const [selectedPackId, setSelectedPackId] = useState<PackTierId>('legendary');
-  const [browseMode, setBrowseMode] = useState<'pack' | 'featured' | 'all-players'>('pack');
+  const [showAllPlayers, setShowAllPlayers] = useState(false);
   const [localMuted, setLocalMuted] = useState(() => soundEngine.isMuted());
+  const [drawsUsedByPack, setDrawsUsedByPack] = useState<Record<string, number>>({});
 
-  const [spinStage, setSpinStage] = useState<'idle' | 'revealed'>('idle');
-  const [displayTriplet, setDisplayTriplet] = useState<PlayerCard[]>(() =>
-    getShowcaseCardsForPack('legendary')
-  );
   const [wonCard, setWonCard] = useState<{
     card: PlayerCard;
     isDuplicate: boolean;
     dupBonus: number;
-    packName: string;
   } | null>(null);
   const [cinemaSession, setCinemaSession] = useState<{
     packId: PackTierId;
@@ -110,6 +104,15 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
   const [wheelSpinning, setWheelSpinning] = useState(false);
   const [wheelMessage, setWheelMessage] = useState<string | null>(null);
   const [filterRarity, setFilterRarity] = useState<'all' | CardRarity>('all');
+  const wheelTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (wheelTimerRef.current !== null) {
+        window.clearTimeout(wheelTimerRef.current);
+      }
+    };
+  }, []);
 
   const effectiveMuted = muted ?? localMuted;
   const handleToggleMute = () => {
@@ -123,42 +126,14 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
   };
 
   const selectedPack = PACK_TIERS.find((p) => p.id === selectedPackId) ?? PACK_TIERS[3];
+  const packRoster = getPackRoster(selectedPackId);
   const featuredThree = getFeaturedThreeForPack(selectedPackId);
   const canFreeSpin = lastFreeSpinDate !== todayKey && !wheelSpinning;
   const canAffordPack = coins >= selectedPack.cost && !cinemaSession;
   const canAfford10x = coins >= selectedPack.cost10x && !cinemaSession;
 
-  useEffect(() => {
-    if (spinStage === 'idle') {
-      setDisplayTriplet(getShowcaseCardsForPack(selectedPackId));
-    }
-  }, [selectedPackId, spinStage]);
-
-  const applyShowcaseAfterCinema = (
-    packId: PackTierId,
-    packName: string,
-    highlightCard: PlayerCard,
-    isDuplicateSingle: boolean,
-    dupBonusSingle: number
-  ) => {
-    const showcase = getShowcaseCardsForPack(packId);
-    const others = showcase.filter((c) => c.id !== highlightCard.id);
-    const sideA = others[0] ?? PLAYER_CARDS[0];
-    const sideB = others[1] ?? PLAYER_CARDS[1];
-    if (showcase.length >= 4) {
-      const sideC = others[2] ?? PLAYER_CARDS[2];
-      setDisplayTriplet([sideA, highlightCard, sideB, sideC]);
-    } else {
-      setDisplayTriplet([sideA, highlightCard, sideB]);
-    }
-    setWonCard({
-      card: highlightCard,
-      isDuplicate: isDuplicateSingle,
-      dupBonus: dupBonusSingle,
-      packName,
-    });
-    setSpinStage('revealed');
-  };
+  const drawsUsed = drawsUsedByPack[selectedPackId] ?? 0;
+  const drawRemaining = Math.max(0, packRoster.length - (drawsUsed % packRoster.length));
 
   const handleSpinPack = () => {
     if (!canAffordPack) return;
@@ -166,6 +141,10 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
     const isDuplicate = collectionIds.includes(pulled.id);
     const dupBonus = isDuplicate ? (selectedPack.cost >= 1500 ? 150 : 40) : 0;
 
+    setDrawsUsedByPack((prev) => ({
+      ...prev,
+      [selectedPack.id]: (prev[selectedPack.id] ?? 0) + 1,
+    }));
     onOpenPack(selectedPack.id, selectedPack.cost, pulled, isDuplicate);
     setCinemaSession({
       packId: selectedPack.id,
@@ -191,6 +170,10 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
     const perDupBonus = selectedPack.cost10x >= 3000 ? 150 : 40;
     const bestPulled = [...cards].sort((a, b) => b.ovr - a.ovr)[0] ?? cards[0];
 
+    setDrawsUsedByPack((prev) => ({
+      ...prev,
+      [selectedPack.id]: (prev[selectedPack.id] ?? 0) + 10,
+    }));
     onOpenMultiPack(selectedPack.id, selectedPack.cost10x, cards, duplicateCount);
     setCinemaSession({
       packId: selectedPack.id,
@@ -202,12 +185,6 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
       isDuplicateSingle: collectionIds.includes(bestPulled.id),
       dupBonusSingle: duplicateCount * perDupBonus,
     });
-  };
-
-  const handleResetStage = () => {
-    setWonCard(null);
-    setSpinStage('idle');
-    setDisplayTriplet(getShowcaseCardsForPack(selectedPackId));
   };
 
   const handleWheelSpin = () => {
@@ -222,7 +199,11 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
     const nextAngle = wheelAngle - (wheelAngle % 360) + extraSpins + targetMod;
     setWheelAngle(nextAngle);
 
-    window.setTimeout(() => {
+    if (wheelTimerRef.current !== null) {
+      window.clearTimeout(wheelTimerRef.current);
+    }
+    wheelTimerRef.current = window.setTimeout(() => {
+      wheelTimerRef.current = null;
       const won = WHEEL_SLICES[sliceIdx];
       let wonPlayer: PlayerCard | undefined;
       if (won.packRarity) {
@@ -258,35 +239,72 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
   }).join(', ');
 
   return (
-    <div className="space-y-5">
-      {/* Header + Sub-Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold tracking-[0.24em] text-[#FDE047] uppercase">
-            World Classics &amp; Scouting Draw
-          </p>
-          <h1 className="mt-1 font-display text-4xl font-extrabold text-white">
-            PLAYER SPIN
-          </h1>
-        </div>
+    <div
+      className={
+        isMobileLandscape && activeTab === 'spin-skip'
+          ? 'flex h-full min-h-[245px] flex-1 flex-col gap-1.5 overflow-hidden'
+          : 'space-y-3 sm:space-y-4'
+      }
+    >
+      {/* COMPACT TOP SWITCHER: 6 PACK CATEGORIES + DAILY WHEEL + MY OWNED */}
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        {activeTab === 'spin-skip' ? (
+          <div className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {PACK_TIERS.map((pack) => {
+              const active = pack.id === selectedPackId;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  disabled={!!cinemaSession}
+                  onClick={() => {
+                    setSelectedPackId(pack.id);
+                    setWonCard(null);
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-display text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-cyan-300 bg-gradient-to-r from-[#0B2239] to-[#0E3148] text-white shadow-[0_0_16px_rgba(34,211,238,0.28)]'
+                      : 'border-white/15 bg-[#07111C]/90 text-slate-300 hover:border-white/35 hover:text-white'
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: pack.accentHex }}
+                  />
+                  <span>{pack.name}</span>
+                  <span className="font-mono-tabular text-[10px] font-bold text-amber-300">
+                    {pack.cost}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('spin-skip')}
+              className="rounded-xl border border-cyan-400/40 bg-[#081524] px-3 py-1.5 text-xs font-extrabold text-cyan-200 hover:bg-cyan-400 hover:text-slate-950"
+            >
+              ← Back to Pack Shop
+            </button>
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#07111C]/90 p-1">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#07111C]/90 p-0.5">
             {[
-              { id: 'spin-skip', label: 'Pack Spin' },
-              { id: 'free-wheel', label: 'Daily Free Wheel' },
-              { id: 'collection', label: `Collection (${ownedCards.length})` },
+              { id: 'spin-skip', label: 'Packs' },
+              { id: 'free-wheel', label: 'Daily Spin' },
+              { id: 'collection', label: `Owned (${ownedCards.length})` },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => {
-                  setActiveTab(t.id as typeof activeTab);
-                  setBrowseMode('pack');
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                onClick={() => setActiveTab(t.id as typeof activeTab)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                   activeTab === t.id
-                    ? 'bg-gradient-to-r from-[#D4AF37] to-emerald-400 text-slate-950'
+                    ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -298,272 +316,97 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
           <button
             type="button"
             onClick={handleToggleMute}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#07111C]/90 px-3 py-2 text-xs font-extrabold text-slate-200 hover:border-emerald-400 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-[#07111C]/90 text-slate-200 hover:border-emerald-400 hover:text-white"
             aria-label={effectiveMuted ? 'Turn Sound ON' : 'Turn Sound OFF'}
           >
             {effectiveMuted ? (
-              <>
-                <VolumeX className="h-4 w-4 text-rose-400" />
-                <span className="hidden sm:inline">Sound OFF</span>
-              </>
+              <VolumeX className="h-3.5 w-3.5 text-rose-400" />
             ) : (
-              <>
-                <Volume2 className="h-4 w-4 text-emerald-400" />
-                <span className="hidden sm:inline">Sound ON</span>
-              </>
+              <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
             )}
           </button>
 
-          <div className="flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/45 bg-[#091214]/92 px-3.5 py-2">
-            <Coins className="h-4 w-4 text-amber-400" />
-            <span className="font-mono-tabular text-sm font-extrabold text-white">
-              {coins.toLocaleString()}
-            </span>
-          </div>
+          {!isMobileLandscape && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-[#D4AF37]/45 bg-[#091214]/92 px-3 py-1.5">
+              <Coins className="h-3.5 w-3.5 text-amber-400" />
+              <span className="font-mono-tabular text-xs font-extrabold text-white">
+                {coins.toLocaleString()}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* TAB 1: GOLD & EMERALD 3-CARD SPIN OR SKIP SCREEN + TWO-LEVEL PLAYER BROWSING */}
-      {activeTab === 'spin-skip' && browseMode === 'featured' && (
-        <FeaturedPlayersDetailView
-          packName={selectedPack.name}
-          featuredThree={featuredThree}
-          collectionIds={collectionIds}
-          onBack={() => setBrowseMode('pack')}
-          onSpinPack={() => setBrowseMode('pack')}
-        />
+      {/* TAB 1: COMPACT EFOOTBALL PACK SHOP BANNER */}
+      {activeTab === 'spin-skip' && (
+        <div className={isMobileLandscape ? 'flex-1 min-h-0' : ''}>
+          <CompactPackBanner
+            pack={selectedPack}
+            titleOverride={
+              selectedPackId === 'iconic'
+                ? 'World Classics'
+                : selectedPackId === 'special'
+                  ? 'Worldwide Special'
+                  : selectedPack.name
+            }
+            featuredThree={featuredThree}
+            collectionIds={collectionIds}
+            coins={coins}
+            drawRemaining={drawRemaining}
+            drawTotal={packRoster.length}
+            disabled={!!cinemaSession}
+            muted={effectiveMuted}
+            lastWonCard={wonCard}
+            onSpin1x={handleSpinPack}
+            onSpin10x={handleSpinTenPack}
+            onSeeAll={() => setShowAllPlayers(true)}
+            onClose={onBackHome}
+            onGoToClub={onGoToClub}
+            onOpenWheel={() => setActiveTab('free-wheel')}
+            onToggleMute={handleToggleMute}
+          />
+        </div>
       )}
 
-      {activeTab === 'spin-skip' && browseMode === 'all-players' && (
+      {/* FULL-SCREEN SEE ALL 100 PLAYERS PAGE */}
+      {showAllPlayers && (
         <AllPlayersCollectionView
           packName={selectedPack.name}
+          players={packRoster}
           featuredThreeIds={featuredThree.map((c) => c.id)}
           collectionIds={collectionIds}
-          onBack={() => setBrowseMode('pack')}
+          onBack={() => setShowAllPlayers(false)}
         />
       )}
 
-      {activeTab === 'spin-skip' && browseMode === 'pack' && (
-        <div className="space-y-4">
-          {/* 6 PACK CATEGORIES SELECTOR */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {PACK_TIERS.map((pack) => {
-              const active = pack.id === selectedPackId;
-              return (
-                <button
-                  key={pack.id}
-                  type="button"
-                  disabled={!!cinemaSession}
-                  onClick={() => {
-                    setSelectedPackId(pack.id);
-                    setBrowseMode('pack');
-                    setWonCard(null);
-                    setSpinStage('idle');
-                  }}
-                  className={`flex flex-col justify-between rounded-xl border px-3 py-2.5 text-left transition-all ${
-                    active
-                      ? 'border-[#FDE047] bg-gradient-to-b from-[#173A26] to-[#081510] shadow-[0_0_24px_rgba(34,197,94,0.35)]'
-                      : 'border-white/15 bg-[#08121B]/90 hover:border-emerald-400/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-display text-sm font-extrabold text-white truncate">
-                      {pack.name}
-                    </span>
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: pack.accentHex }}
-                    />
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-1 font-mono-tabular text-[11px] font-bold text-amber-300">
-                    <Coins className="h-3 w-3 shrink-0" />
-                    <span>
-                      {pack.cost.toLocaleString()} / {pack.cost10x.toLocaleString()}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* GOLD & GREEN ORNATE 3/4-CARD SPIN STAGE */}
-          <div className="relative overflow-hidden rounded-3xl border-[3px] border-[#D4AF37]/85 bg-[#060C09] p-5 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
-            {/* Background Reference Showcase + Emerald/Gold Radial Glow */}
-            <img
-              src={WORLD_CLASSICS_IMAGE}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 blur-[1px]"
-            />
-            <div
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.24)_0%,rgba(6,24,16,0.88)_58%,rgba(5,8,7,0.97)_100%)]"
-              aria-hidden="true"
-            />
-            {/* Inner Gold Ornamental Frame */}
-            <div
-              className="pointer-events-none absolute inset-2.5 rounded-2xl border border-[#D4AF37]/45"
-              aria-hidden="true"
-            />
-
-            <div className="relative z-10 flex flex-col items-center space-y-6">
-              {/* Stage Header */}
-              <div className="text-center space-y-1">
-                <p className="font-mono-tabular text-xs font-bold tracking-[0.3em] text-emerald-300 uppercase">
-                  {spinStage === 'revealed' && wonCard
-                    ? `${wonCard.packName} Signing Confirmed`
-                    : selectedPack.name}
-                </p>
-                <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow">
-                  {selectedPackId === 'iconic'
-                    ? 'World Classics'
-                    : selectedPackId === 'special'
-                      ? 'Worldwide Special'
-                      : selectedPack.name}
-                </h2>
-                <p className="text-xs text-amber-200/85">{selectedPack.description}</p>
-              </div>
-
-              {/* SHOWCASE FOOTBALL PLAYER CARDS (4 for Legendary Pack, 3 for others) */}
-              <div
-                className={`grid w-full gap-4 sm:gap-5 items-end ${
-                  displayTriplet.length >= 4
-                    ? 'max-w-6xl grid-cols-2 lg:grid-cols-4'
-                    : 'max-w-4xl grid-cols-1 sm:grid-cols-3'
-                }`}
-              >
-                {displayTriplet.map((card, idx) => {
-                  const isCenterHero = idx === 1;
-                  const isHighlighted = spinStage === 'revealed' && idx === 1;
-                  const isDimmed = spinStage === 'revealed' && idx !== 1;
-
-                  return (
-                    <div
-                      key={`${card.id}_${idx}_${spinStage}`}
-                      className={`flex flex-col items-center transition-all duration-300 ${
-                        isHighlighted
-                          ? 'scale-[1.06] drop-shadow-[0_0_32px_rgba(34,197,94,0.8)]'
-                          : isCenterHero && spinStage === 'idle' && displayTriplet.length === 3
-                            ? 'sm:scale-[1.04]'
-                            : ''
-                      } ${isDimmed ? 'opacity-45 scale-95' : 'opacity-100'}`}
-                    >
-                      <PlayerCardView
-                        card={card}
-                        size="md"
-                        showSkillPlaque
-                        selected={isHighlighted}
-                        badgeText={
-                          spinStage === 'revealed' && idx === 1 && wonCard
-                            ? wonCard.isDuplicate
-                              ? `SIGNED · +${wonCard.dupBonus} DUPLICATE COINS`
-                              : 'NEW SIGNING · ADDED TO MY CLUB'
-                            : collectionIds.includes(card.id)
-                              ? 'IN MY CLUB'
-                              : undefined
-                        }
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Confirmed Signing Banner */}
-              {spinStage === 'revealed' && wonCard && (
-                <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-emerald-400/50 bg-[#072617]/95 px-5 py-3 text-sm font-bold text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.28)]">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-                  <span>
-                    Signed <strong className="text-white">{wonCard.card.name}</strong> (
-                    {wonCard.card.ovr} {wonCard.card.displayPosition ?? wonCard.card.role}) — saved
-                    to My Club!
-                  </span>
-                  {onGoToClub && (
-                    <button
-                      type="button"
-                      onClick={onGoToClub}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1 text-xs font-extrabold text-slate-950 hover:bg-emerald-300"
-                    >
-                      <Shield className="h-3.5 w-3.5" />
-                      <span>Open My Club</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* SPIN 1x (100 COINS) / SPIN 10x (900 COINS) & RESET CONTROLS */}
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={!canAffordPack}
-                  onClick={handleSpinPack}
-                  className="flex min-h-[50px] min-w-[185px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-6 py-3 text-sm font-extrabold tracking-wider text-slate-950 uppercase shadow-[0_0_28px_rgba(16,185,129,0.45)] transition-transform hover:scale-[1.03] disabled:opacity-45 disabled:shadow-none"
-                >
-                  <Coins className="h-4 w-4" />
-                  <span>{`Spin 1x · ${selectedPack.cost.toLocaleString()} Coins`}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!canAfford10x}
-                  onClick={handleSpinTenPack}
-                  className="flex min-h-[50px] min-w-[205px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FDE047] via-amber-400 to-emerald-400 px-6 py-3 text-sm font-extrabold tracking-wider text-slate-950 uppercase shadow-[0_0_32px_rgba(250,204,21,0.48)] transition-transform hover:scale-[1.03] disabled:opacity-45 disabled:shadow-none"
-                >
-                  <Sparkles className="h-5 w-5" />
-                  <span>{`Spin 10x · ${selectedPack.cost10x.toLocaleString()} Coins`}</span>
-                </button>
-
-                {spinStage === 'revealed' && (
-                  <button
-                    type="button"
-                    onClick={handleResetStage}
-                    className="flex min-h-[50px] items-center justify-center gap-2 rounded-xl border-2 border-[#D4AF37]/75 bg-black/75 px-6 py-3 text-sm font-extrabold tracking-wider text-[#FDE047] uppercase transition-all hover:bg-[#D4AF37] hover:text-slate-950"
-                  >
-                    <span>Reset Showcase</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* TWO-LEVEL BROWSING BOXES: FEATURED PLAYERS (TOP 3) & ALL PLAYERS (100 PLAYERS) */}
-          <PackBrowseBoxes
-            packName={selectedPack.name}
-            featuredThree={featuredThree}
-            onShowMoreFeatured={() => setBrowseMode('featured')}
-            onShowMoreAllPlayers={() => setBrowseMode('all-players')}
-          />
-
-          {/* CINEMATIC 3D STADIUM PACK OPENING OVERLAY */}
-          {cinemaSession && (
-            <PackOpeningCinema
-              packId={cinemaSession.packId}
-              packName={cinemaSession.packName}
-              cards={cinemaSession.cards}
-              duplicateCount={cinemaSession.duplicateCount}
-              dupCoinBonusTotal={cinemaSession.dupCoinBonusTotal}
-              muted={effectiveMuted}
-              onToggleMute={handleToggleMute}
-              onClose={() => {
-                const done = cinemaSession;
-                setCinemaSession(null);
-                if (done) {
-                  applyShowcaseAfterCinema(
-                    done.packId,
-                    done.packName,
-                    done.highlightCard,
-                    done.isDuplicateSingle,
-                    done.dupBonusSingle
-                  );
-                }
-              }}
-              onGoToClub={onGoToClub}
-            />
-          )}
-        </div>
+      {/* CINEMATIC 3D STADIUM PACK OPENING OVERLAY */}
+      {cinemaSession && (
+        <PackOpeningCinema
+          packId={cinemaSession.packId}
+          packName={cinemaSession.packName}
+          cards={cinemaSession.cards}
+          duplicateCount={cinemaSession.duplicateCount}
+          dupCoinBonusTotal={cinemaSession.dupCoinBonusTotal}
+          muted={effectiveMuted}
+          onToggleMute={handleToggleMute}
+          onClose={() => {
+            const done = cinemaSession;
+            setCinemaSession(null);
+            if (done) {
+              setWonCard({
+                card: done.highlightCard,
+                isDuplicate: done.isDuplicateSingle,
+                dupBonus: done.dupBonusSingle,
+              });
+            }
+          }}
+          onGoToClub={onGoToClub}
+        />
       )}
 
       {/* TAB 2: DAILY FREE SPIN WHEEL (Preserved) */}
       {activeTab === 'free-wheel' && (
-        <div className="mx-auto max-w-lg rounded-2xl border border-emerald-400/35 bg-[#081412]/95 p-6 flex flex-col items-center justify-between">
+        <div className="mx-auto max-w-lg rounded-2xl border border-emerald-400/35 bg-[#081412]/95 p-5 sm:p-6 flex flex-col items-center justify-between">
           <div className="w-full flex items-center justify-between">
             <div>
               <h2 className="font-display text-2xl font-bold text-white">Daily Free Spin</h2>
@@ -572,13 +415,13 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
             <Gift className="h-5 w-5 text-emerald-400" />
           </div>
 
-          <div className="relative my-6 flex items-center justify-center">
+          <div className="relative my-5 flex items-center justify-center">
             <div
               className="absolute -top-2.5 z-20 h-0 w-0 border-x-[10px] border-t-[16px] border-x-transparent border-t-amber-400"
               aria-hidden="true"
             />
             <div
-              className="relative h-64 w-64 rounded-full border-4 border-amber-400/75 shadow-[0_0_32px_rgba(16,185,129,0.28)] transition-transform duration-[4000ms] ease-out"
+              className="relative h-56 w-56 sm:h-64 sm:w-64 rounded-full border-4 border-amber-400/75 shadow-[0_0_32px_rgba(16,185,129,0.28)] transition-transform duration-[4000ms] ease-out"
               style={{
                 background: `conic-gradient(${conicStops})`,
                 transform: `rotate(${wheelAngle}deg)`,
@@ -614,7 +457,7 @@ export const SpinPacksPanel: React.FC<SpinPacksPanelProps> = ({
             type="button"
             disabled={!canFreeSpin}
             onClick={handleWheelSpin}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-400"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-400"
           >
             <Sparkles className="h-4 w-4" />
             <span>

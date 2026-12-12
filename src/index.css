@@ -77,6 +77,16 @@
   }
 }
 
+@keyframes squadCardPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.92), 0 0 5px rgba(254, 202, 202, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(239, 68, 68, 1), 0 0 10px rgba(252, 165, 165, 0.95);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

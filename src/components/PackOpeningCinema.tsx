@@ -12,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { getCardSkillDisplay, getPackBestPlayer } from '../data/cards';
+import { PLAYER_CARDS, getCardSkillDisplay, getPackBestPlayer } from '../data/cards';
 import { CardRarity, PackTierId, PlayerCard } from '../types/game';
 import { useViewportMode } from '../utils/viewport';
 import { PlayerCardView } from './PlayerCardView';
@@ -357,9 +357,9 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
 
   // Best player from the pulled pack is the walkout star!
   const sortedPulled = useMemo(() => [...cards].sort((a, b) => b.ovr - a.ovr), [cards]);
-  const walkoutCard = sortedPulled[0] ?? cards[0];
+  const walkoutCard = sortedPulled[0] ?? cards[0] ?? PLAYER_CARDS[0];
   const packTopTarget = useMemo(() => getPackBestPlayer(packId), [packId]);
-  const vfx = RARITY_VFX[walkoutCard.rarity];
+  const vfx = RARITY_VFX[walkoutCard.rarity] ?? RARITY_VFX.epic;
   const skillLabel = useMemo(() => getCardSkillDisplay(walkoutCard), [walkoutCard]);
   const hitPackBest = walkoutCard.id === packTopTarget.id || walkoutCard.ovr >= packTopTarget.ovr;
 
@@ -430,36 +430,77 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
       }
     })();
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    const disposableGeometries: THREE.BufferGeometry[] = [];
+    const disposableMaterials: THREE.Material[] = [];
+    const disposableTextures: THREE.Texture[] = [];
+    let renderer: THREE.WebGLRenderer | null = null;
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    let rafId = 0;
+    let handleResize: (() => void) | null = null;
 
-    const width = Math.max(container.clientWidth, 320);
-    const height = Math.max(container.clientHeight, 220);
-    renderer.setSize(width, height);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    container.appendChild(renderer.domElement);
+    const startTime = performance.now();
+    let explosionTriggered = false;
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x02060c);
-    scene.fog = new THREE.FogExp2(0x030812, 0.042);
+    const advanceTimeline = (elapsed: number) => {
+      if (skippedRef.current) return;
+      if (elapsed < 0.45) {
+        if (stageRef.current !== 'fade') updateStage('fade');
+        setFadeOpacity(1 - easeOutCubic(elapsed / 0.45));
+      } else if (elapsed < 2.75) {
+        if (stageRef.current !== 'spin') updateStage('spin');
+        setFadeOpacity(0);
+      } else if (elapsed < 4.25) {
+        if (stageRef.current !== 'reveal') updateStage('reveal');
+        if (!explosionTriggered) {
+          explosionTriggered = true;
+          if (!audioRevealPlayedRef.current) {
+            audioRevealPlayedRef.current = true;
+            soundEngine.playPackRevealExplosion(walkoutCard.rarity);
+          }
+        }
+        const rp = easeOutCubic((elapsed - 2.75) / 1.15);
+        setRevealProgress(rp);
+        const burstDecay = Math.max(0, 1 - (elapsed - 2.75) / 0.65);
+        setFlashIntensity(burstDecay);
+      } else {
+        if (stageRef.current !== 'final') updateStage('final');
+        setFlashIntensity(0);
+        setRevealProgress(1);
+      }
+    };
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envScene = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(envScene, 0.04);
-    scene.environment = envTarget.texture;
-    envScene.dispose();
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 90);
-    camera.position.set(0, 1.85, 8.6);
-    camera.lookAt(0, 1.25, 0);
+      const width = Math.max(container.clientWidth, 320);
+      const height = Math.max(container.clientHeight, 220);
+      renderer.setSize(width, height);
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x02060c);
+      scene.fog = new THREE.FogExp2(0x030812, 0.042);
+
+      pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new RoomEnvironment();
+      envTarget = pmrem.fromScene(envScene, 0.04);
+      scene.environment = envTarget.texture;
+      envScene.dispose();
+
+      const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 90);
+      camera.position.set(0, 1.85, 8.6);
+      camera.lookAt(0, 1.25, 0);
 
     // Lighting: balanced ambient + blue/emerald pack lights + overhead stadium strobes
     const hemi = new THREE.HemisphereLight(0x60a5fa, 0x052e16, 0.85);
@@ -490,10 +531,6 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
     rightStrobe.position.set(5.2, 6.8, -1.5);
     scene.add(rightStrobe);
     scene.add(rightStrobe.target);
-
-    const disposableGeometries: THREE.BufferGeometry[] = [];
-    const disposableMaterials: THREE.Material[] = [];
-    const disposableTextures: THREE.Texture[] = [];
 
     const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
       disposableGeometries.push(g);
@@ -850,8 +887,8 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
     const particles = new THREE.Points(particleGeo, particleMat);
     scene.add(particles);
 
-    const handleResize = () => {
-      if (!container) return;
+    handleResize = () => {
+      if (!container || !renderer) return;
       const w = Math.max(container.clientWidth, 320);
       const h = Math.max(container.clientHeight, 220);
       camera.aspect = w / h;
@@ -860,10 +897,7 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
     };
     window.addEventListener('resize', handleResize);
 
-    const startTime = performance.now();
     let lastTime = startTime;
-    let rafId = 0;
-    let explosionTriggered = false;
     let lastFrameDrawn = startTime;
 
     const animate = (now: number) => {
@@ -877,37 +911,7 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
       lastTime = now;
       const elapsed = skippedRef.current ? 4.5 : (now - startTime) / 1000;
 
-      // Stage transitions along timeline:
-      // 0.00 - 0.45: fade from black
-      // 0.45 - 2.75: 3D football spin + lights + smoke + zoom + silhouette
-      // 2.75 - 4.25: explosion + 3D player card walkout
-      // 4.25+      : final collection screen
-      if (!skippedRef.current) {
-        if (elapsed < 0.45) {
-          if (stageRef.current !== 'fade') updateStage('fade');
-          setFadeOpacity(1 - easeOutCubic(elapsed / 0.45));
-        } else if (elapsed < 2.75) {
-          if (stageRef.current !== 'spin') updateStage('spin');
-          setFadeOpacity(0);
-        } else if (elapsed < 4.25) {
-          if (stageRef.current !== 'reveal') updateStage('reveal');
-          if (!explosionTriggered) {
-            explosionTriggered = true;
-            if (!audioRevealPlayedRef.current) {
-              audioRevealPlayedRef.current = true;
-              soundEngine.playPackRevealExplosion(walkoutCard.rarity);
-            }
-          }
-          const rp = easeOutCubic((elapsed - 2.75) / 1.15);
-          setRevealProgress(rp);
-          const burstDecay = Math.max(0, 1 - (elapsed - 2.75) / 0.65);
-          setFlashIntensity(burstDecay);
-        } else {
-          if (stageRef.current !== 'final') updateStage('final');
-          setFlashIntensity(0);
-          setRevealProgress(1);
-        }
-      }
+      advanceTimeline(elapsed);
 
       // Spin acceleration & 3D rotation
       const spinProgress = Math.min(1, Math.max(0, (elapsed - 0.25) / 2.5));
@@ -1026,22 +1030,35 @@ export const PackOpeningCinema: React.FC<PackOpeningCinemaProps> = ({
       camera.position.x = Math.sin(elapsed * 0.9) * (elapsed < 2.75 ? 0.25 : 0.1);
       camera.lookAt(0, 1.38, 0);
 
-      renderer.render(scene, camera);
+      renderer?.render(scene, camera);
     };
 
     rafId = window.requestAnimationFrame(animate);
+    } catch (err) {
+      console.warn('Cinema 3D fallback active:', err);
+      const fallbackAnimate = (now: number) => {
+        rafId = window.requestAnimationFrame(fallbackAnimate);
+        const elapsed = skippedRef.current ? 4.5 : (now - startTime) / 1000;
+        advanceTimeline(elapsed);
+      };
+      rafId = window.requestAnimationFrame(fallbackAnimate);
+    }
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', handleResize);
+      if (handleResize) {
+        window.removeEventListener('resize', handleResize);
+      }
       disposableGeometries.forEach((g) => g.dispose());
       disposableMaterials.forEach((m) => m.dispose());
       disposableTextures.forEach((t) => t.dispose());
-      envTarget.dispose();
-      pmrem.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+      envTarget?.dispose();
+      pmrem?.dispose();
+      if (renderer) {
+        renderer.dispose();
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
       }
     };
   }, [updateStage, vfx, walkoutCard]);

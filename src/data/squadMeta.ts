@@ -310,3 +310,36 @@ export function computeCollectiveStrength(
 
   return Math.max(1800, Math.round(baseSum * 2.48 + fitBonus + playstyleMatchBonus));
 }
+
+export function computeTeamChemistry(
+  lineupIds: string[],
+  formation: FormationId,
+  managerId: string,
+  playstyle: TeamPlaystyleId
+): number {
+  const slots = FORMATIONS[formation]?.slots ?? FORMATIONS['4-2-1-3'].slots;
+  const manager = MANAGER_MAP[managerId] ?? MANAGERS[0];
+
+  let posPoints = 0;
+  const clubCounts = new Map<string, number>();
+  for (let i = 0; i < 11; i++) {
+    const card = CARD_MAP[lineupIds[i]];
+    const slot = slots[i];
+    if (!card || !slot) continue;
+    const fit = getPositionFit(card, slot.displayLabel, slot.group);
+    posPoints += fit.status === 'natural' ? 5.8 : fit.status === 'compatible' ? 4.0 : 1.0;
+    clubCounts.set(card.clubId, (clubCounts.get(card.clubId) ?? 0) + 1);
+  }
+
+  let clubLinkBonus = 0;
+  clubCounts.forEach((cnt) => {
+    if (cnt >= 2) clubLinkBonus += Math.min(8, (cnt - 1) * 2.5);
+  });
+
+  const managerSynergy =
+    manager.preferredPlaystyle === playstyle
+      ? 24
+      : Math.round(manager.proficiency * 0.14);
+
+  return Math.min(100, Math.max(40, Math.round(posPoints + Math.min(14, clubLinkBonus) + managerSynergy)));
+}

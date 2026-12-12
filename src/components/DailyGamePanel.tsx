@@ -1,23 +1,55 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Crosshair, LogOut, Play, RotateCcw, Target, Trophy } from 'lucide-react';
+import { Award, Crosshair, LogOut, Play, RotateCcw, Target, Trophy, Users } from 'lucide-react';
+import { CARD_MAP } from '../data/cards';
 import { fetchDailyLeaderboard } from '../services/pvpClient';
-import { DailyLeaderboardEntry, PenaltyHudState } from '../types/game';
+import { DailyLeaderboardEntry, PenaltyHudState, PlayerCard } from '../types/game';
 import { useViewportMode } from '../utils/viewport';
 
 interface DailyGameMenuPanelProps {
   todayKey: string;
   dailyCompleted: boolean;
   dailyBestScore: number;
-  onStartPenalty: () => void;
+  collectionIds?: string[];
+  onStartPenalty: (takerCardId?: string, gkCardId?: string) => void;
 }
 
 export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
   todayKey,
   dailyCompleted,
   dailyBestScore,
+  collectionIds = [],
   onStartPenalty,
 }) => {
   const [leaderboard, setLeaderboard] = useState<DailyLeaderboardEntry[]>([]);
+  const ownedCards: PlayerCard[] = React.useMemo(() => {
+    const unique = new Map<string, PlayerCard>();
+    collectionIds.forEach((id) => {
+      const card = CARD_MAP[id];
+      if (card && !unique.has(card.id)) unique.set(card.id, card);
+    });
+    return Array.from(unique.values()).sort((a, b) => b.ovr - a.ovr);
+  }, [collectionIds]);
+
+  const outfieldCards = React.useMemo(
+    () => ownedCards.filter((c) => c.positionGroup !== 'GK'),
+    [ownedCards]
+  );
+  const gkCards = React.useMemo(
+    () => ownedCards.filter((c) => c.positionGroup === 'GK'),
+    [ownedCards]
+  );
+
+  const [selectedTakerId, setSelectedTakerId] = useState<string>('');
+  const [selectedGkId, setSelectedGkId] = useState<string>('');
+
+  const resolvedTakerId =
+    selectedTakerId && outfieldCards.some((c) => c.id === selectedTakerId)
+      ? selectedTakerId
+      : outfieldCards[0]?.id ?? '';
+  const resolvedGkId =
+    selectedGkId && gkCards.some((c) => c.id === selectedGkId)
+      ? selectedGkId
+      : gkCards[0]?.id ?? '';
 
   useEffect(() => {
     fetchDailyLeaderboard().then((res) => setLeaderboard(res.entries));
@@ -39,7 +71,7 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Challenge Card */}
-        <div className="lg:col-span-6 rounded-2xl border border-emerald-400/35 bg-[#0B1018]/94 p-6 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-6 rounded-2xl border border-emerald-400/35 bg-[#0B1018]/94 p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -64,7 +96,7 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 pt-2">
+            <div className="grid grid-cols-3 gap-2.5 pt-1">
               <div className="rounded-lg bg-[#131B29] p-3">
                 <p className="text-[11px] text-slate-400">Best Today</p>
                 <p className="font-mono-tabular text-2xl font-extrabold text-amber-400">
@@ -84,11 +116,55 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
                 </p>
               </div>
             </div>
+
+            {(outfieldCards.length > 0 || gkCards.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-[#131B29] p-3">
+                <div>
+                  <label className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-emerald-400 uppercase">
+                    <Users className="h-3 w-3" />
+                    <span>Penalty Taker</span>
+                  </label>
+                  <select
+                    value={resolvedTakerId}
+                    onChange={(e) => setSelectedTakerId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/12 bg-[#0B1018] px-2.5 py-1.5 text-xs font-semibold text-white outline-none focus:border-emerald-400"
+                  >
+                    {outfieldCards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.ovr} {c.displayPosition ?? c.role} · {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-sky-400 uppercase">
+                    <Users className="h-3 w-3" />
+                    <span>Opposing Keeper</span>
+                  </label>
+                  <select
+                    value={resolvedGkId}
+                    onChange={(e) => setSelectedGkId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/12 bg-[#0B1018] px-2.5 py-1.5 text-xs font-semibold text-white outline-none focus:border-sky-400"
+                  >
+                    {gkCards.length > 0 ? (
+                      gkCards.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.ovr} GK · {c.name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">Default Club GK</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={onStartPenalty}
+            onClick={() => onStartPenalty(resolvedTakerId || undefined, resolvedGkId || undefined)}
             className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-base font-extrabold text-slate-950 hover:bg-emerald-400"
           >
             <Play className="h-5 w-5 fill-current" />

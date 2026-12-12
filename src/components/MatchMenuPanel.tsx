@@ -6,17 +6,21 @@ import {
   Copy,
   Crosshair,
   Dumbbell,
+  Globe,
+  Lock,
   Play,
   RefreshCw,
   Shield,
   User,
   Wifi,
+  Zap,
 } from 'lucide-react';
 import { TEAMS, TEAM_MAP } from '../data/teams';
 import { PvpConnectionState, fetchOpenRooms } from '../services/pvpClient';
 import {
   AIDifficulty,
   GraphicsQuality,
+  MatchDurationOption,
   PvpRoomInfo,
   TeamConfig,
   TeamId,
@@ -31,6 +35,7 @@ interface MatchMenuPanelProps {
   useMyClubXI: boolean;
   myClubOvr: number;
   difficulty: AIDifficulty;
+  matchDuration?: MatchDurationOption;
   weatherPreset: WeatherPreset;
   graphicsQuality: GraphicsQuality;
   pvpState: PvpConnectionState;
@@ -44,13 +49,16 @@ interface MatchMenuPanelProps {
   onSelectOpponent: (id: TeamId) => void;
   onToggleUseMyClubXI: (useCustom: boolean) => void;
   onChangeDifficulty: (d: AIDifficulty) => void;
+  onChangeMatchDuration?: (duration: MatchDurationOption) => void;
   onChangeWeatherPreset: (w: WeatherPreset) => void;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   onStartAiMatch: () => void;
   onStartTrainingMatch: () => void;
   onStartPracticePenalty: () => void;
-  onCreatePvpRoom: () => void;
+  onCreatePvpRoom: (isPrivate?: boolean) => void;
+  onQuickMatchPvp?: () => void;
   onJoinPvpRoom: (code: string) => void;
+  onSetPvpReady?: (ready: boolean) => void;
   onStartPvpMatch: () => void;
   onLeavePvpRoom: () => void;
   onBackHome?: () => void;
@@ -62,6 +70,7 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
   useMyClubXI,
   myClubOvr,
   difficulty,
+  matchDuration = 180,
   weatherPreset,
   graphicsQuality,
   pvpState,
@@ -75,19 +84,23 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
   onSelectOpponent,
   onToggleUseMyClubXI,
   onChangeDifficulty,
+  onChangeMatchDuration,
   onChangeWeatherPreset,
   onChangeGraphicsQuality,
   onStartAiMatch,
   onStartTrainingMatch,
   onStartPracticePenalty,
   onCreatePvpRoom,
+  onQuickMatchPvp,
   onJoinPvpRoom,
+  onSetPvpReady,
   onStartPvpMatch,
   onLeavePvpRoom,
   onBackHome,
 }) => {
   const [subMode, setSubMode] = useState<'choose' | 'ai' | 'pvp'>(initialSubMode);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
+  const [createPrivateRoom, setCreatePrivateRoom] = useState(false);
   const [openRooms, setOpenRooms] = useState<PvpRoomInfo[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
@@ -385,35 +398,68 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
           </span>
         </div>
 
-        {/* Difficulty Selector */}
-        <div className="rounded-xl border border-blue-400/20 bg-[#081020] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
-              AI Difficulty
-            </span>
-            <span className="text-xs text-sky-300">
-              {difficulty === 'easy'
-                ? 'Relaxed press · +150 Win Bonus'
-                : difficulty === 'medium'
-                  ? 'Balanced tactics · +250 Win Bonus'
-                  : 'Aggressive press & sharp shots · +400 Win Bonus'}
-            </span>
+        {/* Difficulty & Match Length Selector */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-blue-400/20 bg-[#081020] p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+                AI Difficulty
+              </span>
+              <span className="text-[11px] text-sky-300">
+                {difficulty === 'easy'
+                  ? '+150 Win Bonus'
+                  : difficulty === 'medium'
+                    ? '+250 Win Bonus'
+                    : '+400 Win Bonus'}
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {(['easy', 'medium', 'hard'] as AIDifficulty[]).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => onChangeDifficulty(d)}
+                  className={`rounded-lg py-2.5 text-xs font-extrabold uppercase transition-colors ${
+                    difficulty === d
+                      ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950'
+                      : 'bg-[#0F1B30] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="mt-2.5 grid grid-cols-3 gap-2">
-            {(['easy', 'medium', 'hard'] as AIDifficulty[]).map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => onChangeDifficulty(d)}
-                className={`rounded-lg py-2.5 text-xs font-extrabold uppercase transition-colors ${
-                  difficulty === d
-                    ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950'
-                    : 'bg-[#0F1B30] text-slate-300 hover:text-white'
-                }`}
-              >
-                {d}
-              </button>
-            ))}
+
+          <div className="rounded-xl border border-blue-400/20 bg-[#081020] p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+                Match Duration
+              </span>
+              <span className="text-[11px] text-emerald-300">Full 90&apos; Simulation</span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {(
+                [
+                  { val: 120, label: '2 Min' },
+                  { val: 180, label: '3 Min' },
+                  { val: 300, label: '5 Min' },
+                ] as { val: MatchDurationOption; label: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => onChangeMatchDuration?.(opt.val)}
+                  className={`rounded-lg py-2.5 text-xs font-extrabold uppercase transition-colors ${
+                    matchDuration === opt.val
+                      ? 'bg-emerald-400 text-slate-950'
+                      : 'bg-[#0F1B30] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -635,33 +681,74 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={onCreatePvpRoom}
-              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-5 py-3 text-sm font-extrabold text-white hover:brightness-110"
-            >
-              <User className="h-4 w-4" />
-              <span>Create Room</span>
-            </button>
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+                2. Matchmaking &amp; Room Visibility
+              </span>
+              <div className="flex items-center gap-1 rounded-lg bg-[#0F1B30] p-1">
+                <button
+                  type="button"
+                  onClick={() => setCreatePrivateRoom(false)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                    !createPrivateRoom ? 'bg-sky-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  <Globe className="h-3 w-3" />
+                  <span>Public</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatePrivateRoom(true)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                    createPrivateRoom ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>Private</span>
+                </button>
+              </div>
+            </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={8}
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="ROOM CODE"
-                className="min-h-[48px] w-full rounded-xl border border-white/15 bg-[#0D1628] px-3.5 font-mono-tabular text-sm font-bold tracking-widest text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-              />
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {onQuickMatchPvp && (
+                <button
+                  type="button"
+                  onClick={onQuickMatchPvp}
+                  className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 px-4 py-3 text-sm font-extrabold text-slate-950 hover:brightness-110"
+                >
+                  <Zap className="h-4 w-4" />
+                  <span>Quick Match</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                disabled={!joinCode.trim()}
-                onClick={() => onJoinPvpRoom(joinCode.trim())}
-                className="min-h-[48px] rounded-xl bg-emerald-500 px-4 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 whitespace-nowrap"
+                onClick={() => onCreatePvpRoom(createPrivateRoom)}
+                className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-4 py-3 text-sm font-extrabold text-white hover:brightness-110"
               >
-                Join Room
+                <User className="h-4 w-4" />
+                <span>{createPrivateRoom ? 'Create Private' : 'Create Public'}</span>
               </button>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={8}
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="ROOM CODE"
+                  className="min-h-[48px] w-full rounded-xl border border-white/15 bg-[#0D1628] px-3 font-mono-tabular text-sm font-bold tracking-widest text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!joinCode.trim()}
+                  onClick={() => onJoinPvpRoom(joinCode.trim())}
+                  className="min-h-[48px] rounded-xl bg-emerald-500 px-4 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 whitespace-nowrap"
+                >
+                  Join
+                </button>
+              </div>
             </div>
           </div>
 
@@ -669,7 +756,7 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
           <div className="border-t border-white/10 pt-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-300">
-                Online Matchmaking Lobbies ({openRooms.length})
+                Public Lobbies ({openRooms.length})
               </span>
               <button
                 type="button"
@@ -683,7 +770,7 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
 
             {openRooms.length === 0 ? (
               <p className="mt-2 text-xs text-slate-400">
-                No public rooms waiting right now. Create a room and invite friends!
+                No public rooms waiting right now. Tap Quick Match or Create Room!
               </p>
             ) : (
               <div className="mt-2 space-y-2 max-h-36 overflow-y-auto">
@@ -717,9 +804,20 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
         <div className="rounded-xl border border-sky-400/35 bg-[#081020] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div>
-              <p className="text-xs font-semibold text-sky-400 uppercase">
-                {pvpStatusMsg || 'Room Active'}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-semibold text-sky-400 uppercase">
+                  {pvpStatusMsg || 'Room Active'}
+                </p>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                    pvpRoom.isPrivate
+                      ? 'bg-amber-400/20 text-amber-300'
+                      : 'bg-sky-400/20 text-sky-300'
+                  }`}
+                >
+                  {pvpRoom.isPrivate ? 'Private' : 'Public'}
+                </span>
+              </div>
               <h3 className="font-display text-2xl font-extrabold text-white">
                 Room Code:{' '}
                 <span className="font-mono-tabular tracking-widest text-cyan-300">
@@ -737,41 +835,65 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex items-center gap-3 rounded-lg border border-sky-400/35 bg-[#0E1E38] p-3">
-              <ClubCrest teamId={pvpRoom.hostTeamId} size={32} />
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold text-sky-300 uppercase">
-                  Host (Home · {TEAM_MAP[pvpRoom.hostTeamId].shortName})
-                </p>
-                <p className="font-display text-lg font-bold text-white truncate">
-                  {pvpRoom.hostName} {pvpSide === 'home' ? '(You)' : ''}
-                </p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-400/35 bg-[#0E1E38] p-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <ClubCrest teamId={pvpRoom.hostTeamId} size={32} />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-sky-300 uppercase">
+                    Host (Home · {TEAM_MAP[pvpRoom.hostTeamId].shortName})
+                  </p>
+                  <p className="font-display text-lg font-bold text-white truncate">
+                    {pvpRoom.hostName} {pvpSide === 'home' ? '(You)' : ''}
+                  </p>
+                </div>
               </div>
+              <span
+                className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${
+                  pvpRoom.hostReady
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {pvpRoom.hostReady ? 'Ready' : 'Waiting'}
+              </span>
             </div>
 
             <div
-              className={`flex items-center gap-3 rounded-lg border p-3 ${
+              className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${
                 pvpRoom.guestName
                   ? 'border-emerald-400/35 bg-[#0E1E38]'
                   : 'border-dashed border-white/15 bg-[#0B1424]'
               }`}
             >
-              {pvpRoom.guestTeamId ? (
-                <ClubCrest teamId={pvpRoom.guestTeamId} size={32} />
-              ) : (
-                <Shield className="h-8 w-8 text-slate-600" />
-              )}
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold text-emerald-300 uppercase">
-                  Challenger (Away
-                  {pvpRoom.guestTeamId ? ` · ${TEAM_MAP[pvpRoom.guestTeamId].shortName}` : ''})
-                </p>
-                <p className="font-display text-lg font-bold text-white truncate">
-                  {pvpRoom.guestName
-                    ? `${pvpRoom.guestName}${pvpSide === 'away' ? ' (You)' : ''}`
-                    : 'Waiting for opponent...'}
-                </p>
+              <div className="flex items-center gap-3 min-w-0">
+                {pvpRoom.guestTeamId ? (
+                  <ClubCrest teamId={pvpRoom.guestTeamId} size={32} />
+                ) : (
+                  <Shield className="h-8 w-8 text-slate-600" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-emerald-300 uppercase">
+                    Challenger (Away
+                    {pvpRoom.guestTeamId ? ` · ${TEAM_MAP[pvpRoom.guestTeamId].shortName}` : ''})
+                  </p>
+                  <p className="font-display text-lg font-bold text-white truncate">
+                    {pvpRoom.guestName
+                      ? `${pvpRoom.guestName}${pvpSide === 'away' ? ' (You)' : ''}`
+                      : 'Waiting for opponent...'}
+                  </p>
+                </div>
               </div>
+              {pvpRoom.guestName && (
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${
+                    pvpRoom.guestReady
+                      ? 'bg-emerald-500/25 text-emerald-300'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {pvpRoom.guestReady ? 'Ready' : 'Not Ready'}
+                </span>
+              )}
             </div>
           </div>
 
@@ -812,20 +934,45 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
           </div>
 
           {pvpRoom.status === 'ready' ? (
-            pvpSide === 'home' ? (
-              <button
-                type="button"
-                onClick={onStartPvpMatch}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-6 py-3 text-base font-extrabold text-white hover:brightness-110"
-              >
-                <Play className="h-5 w-5 fill-current" />
-                <span>Kick Off Live PVP Match</span>
-              </button>
-            ) : (
-              <div className="rounded-xl border border-sky-400/30 bg-sky-950/30 py-3 text-center text-sm font-semibold text-sky-300">
-                Connected! Waiting for {pvpRoom.hostName} to kick off the match...
-              </div>
-            )
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              {onSetPvpReady && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const amReady =
+                      pvpSide === 'home' ? Boolean(pvpRoom.hostReady) : Boolean(pvpRoom.guestReady);
+                    onSetPvpReady(!amReady);
+                  }}
+                  className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold uppercase transition-colors ${
+                    (pvpSide === 'home' ? pvpRoom.hostReady : pvpRoom.guestReady)
+                      ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                      : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                  }`}
+                >
+                  <Check className="h-4 w-4" />
+                  <span>
+                    {(pvpSide === 'home' ? pvpRoom.hostReady : pvpRoom.guestReady)
+                      ? 'Ready Confirmed (Tap to Cancel)'
+                      : 'Confirm Ready'}
+                  </span>
+                </button>
+              )}
+
+              {pvpSide === 'home' && (
+                <button
+                  type="button"
+                  onClick={onStartPvpMatch}
+                  className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-6 py-3 text-base font-extrabold text-white hover:brightness-110"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  <span>
+                    {pvpRoom.hostReady && pvpRoom.guestReady
+                      ? 'Kick Off Live PVP Match'
+                      : 'Start Match Now'}
+                  </span>
+                </button>
+              )}
+            </div>
           ) : (
             <div className="rounded-xl border border-white/10 bg-[#0D1628] py-3 text-center text-xs font-medium text-slate-400">
               Share code <strong className="text-white">{pvpRoom.code}</strong> or open a second tab/device to join this room.

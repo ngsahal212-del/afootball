@@ -51,6 +51,7 @@ interface RoomPlayer {
   playerId: string;
   username: string;
   teamId: TeamId;
+  ready: boolean;
   input: InputPacket;
   prevShoot: boolean;
   prevPass: boolean;
@@ -64,6 +65,7 @@ interface RoomPlayer {
 
 interface PvpRoom {
   code: string;
+  isPrivate: boolean;
   status: 'waiting' | 'ready' | 'playing' | 'fulltime';
   host: RoomPlayer;
   guest: RoomPlayer | null;
@@ -257,11 +259,14 @@ function broadcastRoom(room: PvpRoom, payload: unknown) {
 function roomSummary(room: PvpRoom) {
   return {
     code: room.code,
+    isPrivate: room.isPrivate,
     status: room.status,
     hostName: room.host.username,
     hostTeamId: room.host.teamId,
+    hostReady: room.host.ready,
     guestName: room.guest?.username,
     guestTeamId: room.guest?.teamId,
+    guestReady: room.guest?.ready ?? false,
   };
 }
 
@@ -868,9 +873,13 @@ async function bootstrap() {
   app.use(express.json({ limit: '256kb' }));
 
   // REST API Endpoints
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, timestamp: Date.now() });
+  });
+
   app.get('/api/rooms', (_req, res) => {
     const open = Array.from(rooms.values())
-      .filter((r) => r.status === 'waiting')
+      .filter((r) => r.status === 'waiting' && !r.isPrivate)
       .map(roomSummary);
     res.json({ rooms: open });
   });
@@ -921,6 +930,33 @@ async function bootstrap() {
     const id = req.params.playerId.replace(/[^\w-]/g, '').slice(0, 48);
     const saved = store.profiles[id] ?? null;
     res.json({ profile: saved });
+  });
+
+  app.post('/api/profile/recover', (req, res) => {
+    const body = req.body as { query?: unknown };
+    const raw = typeof body.query === 'string' ? body.query.trim() : '';
+    if (!raw) {
+      res.status(400).json({ ok: false, error: 'Missing Player ID or email.' });
+      return;
+    }
+    const cleanId = raw.replace(/[^\w-]/g, '').slice(0, 48);
+    if (store.profiles[cleanId]) {
+      res.json({ ok: true, profile: store.profiles[cleanId] });
+      return;
+    }
+    const lowerEmail = raw.toLowerCase();
+    const matched = Object.values(store.profiles).find((entry) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const rec = entry as { linkedEmail?: unknown; playerId?: unknown };
+      const pId = typeof rec.playerId === 'string' ? rec.playerId.toLowerCase() : '';
+      const mail = typeof rec.linkedEmail === 'string' ? rec.linkedEmail.toLowerCase() : '';
+      return pId === lowerEmail || (mail.length > 0 && mail === lowerEmail);
+    });
+    if (matched) {
+      res.json({ ok: true, profile: matched });
+      return;
+    }
+    res.status(404).json({ ok: false, error: 'No saved club found for that Player ID or email.' });
   });
 
   app.post('/api/profile/sync', (req, res) => {
@@ -1003,6 +1039,7 @@ async function bootstrap() {
           playerId: typeof msg.playerId === 'string' ? msg.playerId.slice(0, 48) : code,
           username: sanitizeName(msg.username, 'Host'),
           teamId: sanitizeTeam(msg.teamId),
+          ready: false,
           input: defaultInput(),
           prevShoot: false,
           prevPass: false,
@@ -1016,6 +1053,7 @@ async function bootstrap() {
 
         const room: PvpRoom = {
           code,
+          isPrivate: Boolean(msg.isPrivate),
           status: 'waiting',
           host,
           guest: null,
@@ -1054,6 +1092,97 @@ async function bootstrap() {
         return;
       }
 
+      if (type === 'quick_match') {
+        cleanupPlayer();
+        const playerId = typeof msg.playerId === 'string' ? msg.playerId.slice(0, 48) : 'player';
+        const openRoom = Array.from(rooms.values()).find(
+          (r) => !r.isPrivate && r.status === 'waiting' && !r.guest && r.host.ws !== ws
+        );
+
+        if (openRoom) {
+          const guest: RoomPlayer = {
+            ws,
+            playerId,
+            username: sanitizeName(msg.username, 'Challenger'),
+            teamId: sanitizeTeam(msg.teamId),
+            ready: false,
+            input: defaultInput(),
+            prevShoot: false,
+            prevPass: false,
+            prevThrough: false,
+            prevTackle: false,
+            prevSwitch: false,
+            chargeTime: 0,
+            isCharging: false,
+            stamina: 1,
+          };
+          openRoom.guest = guest;
+          openRoom.host.ready = false;
+          openRoom.status = 'ready';
+          attachedRoomCode = openRoom.code;
+          sendWs(openRoom.host.ws, { type: 'room_ready', side: 'home', room: roomSummary(openRoom) });
+          sendWs(guest.ws, { type: 'room_ready', side: 'away', room: roomSummary(openRoom) });
+          return;
+        }
+
+        let code = generateRoomCode();
+        while (rooms.has(code)) code = generateRoomCode();
+        const host: RoomPlayer = {
+          ws,
+          playerId,
+          username: sanitizeName(msg.username, 'Host'),
+          teamId: sanitizeTeam(msg.teamId),
+          ready: false,
+          input: defaultInput(),
+          prevShoot: false,
+          prevPass: false,
+          prevThrough: false,
+          prevTackle: false,
+          prevSwitch: false,
+          chargeTime: 0,
+          isCharging: false,
+          stamina: 1,
+        };
+        const room: PvpRoom = {
+          code,
+          isPrivate: false,
+          status: 'waiting',
+          host,
+          guest: null,
+          tickCount: 0,
+          elapsed: 0,
+          phase: 'playing',
+          goalTimer: 0,
+          lastScorerSide: null,
+          goalBannerText: null,
+          homeScore: 0,
+          awayScore: 0,
+          activeHomeIdx: 9,
+          activeAwayIdx: 9,
+          passLockTimer: 0,
+          ball: { x: 0, y: BALL_RADIUS, z: 0, vx: 0, vy: 0, vz: 0 },
+          home: createFormationActors('home'),
+          away: createFormationActors('away'),
+          stats: {
+            homeGoals: 0,
+            awayGoals: 0,
+            homeShots: 0,
+            awayShots: 0,
+            homeOnTarget: 0,
+            awayOnTarget: 0,
+            homePossessionSeconds: 0,
+            awayPossessionSeconds: 0,
+            homePasses: 0,
+            awayPasses: 0,
+          },
+          intervalId: null,
+        };
+        rooms.set(code, room);
+        attachedRoomCode = code;
+        sendWs(ws, { type: 'room_created', side: 'home', room: roomSummary(room) });
+        return;
+      }
+
       if (type === 'join_room') {
         const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase().slice(0, 8) : '';
         const room = rooms.get(code);
@@ -1071,6 +1200,7 @@ async function bootstrap() {
           playerId: typeof msg.playerId === 'string' ? msg.playerId.slice(0, 48) : 'guest',
           username: sanitizeName(msg.username, 'Challenger'),
           teamId: sanitizeTeam(msg.teamId),
+          ready: false,
           input: defaultInput(),
           prevShoot: false,
           prevPass: false,
@@ -1082,11 +1212,23 @@ async function bootstrap() {
           stamina: 1,
         };
         room.guest = guest;
+        room.host.ready = false;
         room.status = 'ready';
         attachedRoomCode = code;
 
         sendWs(room.host.ws, { type: 'room_ready', side: 'home', room: roomSummary(room) });
         sendWs(guest.ws, { type: 'room_ready', side: 'away', room: roomSummary(room) });
+        return;
+      }
+
+      if (type === 'set_ready') {
+        if (!attachedRoomCode) return;
+        const room = rooms.get(attachedRoomCode);
+        if (!room) return;
+        const target = room.host.ws === ws ? room.host : room.guest?.ws === ws ? room.guest : null;
+        if (!target) return;
+        target.ready = Boolean(msg.ready);
+        broadcastRoom(room, { type: 'room_updated', room: roomSummary(room) });
         return;
       }
 

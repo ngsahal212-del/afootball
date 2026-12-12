@@ -1,8 +1,8 @@
 import React from 'react';
 import {
   Camera,
+  Clock,
   CloudRain,
-  Film,
   Gamepad2,
   Monitor,
   Trophy,
@@ -15,6 +15,7 @@ import {
   DailyLeaderboardEntry,
   GraphicsQuality,
   MainSection,
+  MatchDurationOption,
   WeatherPreset,
 } from '../types/game';
 
@@ -23,12 +24,13 @@ interface ExtrasPanelProps {
   cameraMode: CameraMode;
   graphicsQuality: GraphicsQuality;
   weatherPreset: WeatherPreset;
+  matchDuration?: MatchDurationOption;
   leaderboard: DailyLeaderboardEntry[];
   onToggleMute: () => void;
   onChangeCameraMode: (mode: CameraMode) => void;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   onChangeWeatherPreset: (w: WeatherPreset) => void;
-  onRewatchIntro: () => void;
+  onChangeMatchDuration?: (duration: MatchDurationOption) => void;
   onNavigateSection: (section: MainSection) => void;
 }
 
@@ -37,12 +39,13 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
   cameraMode,
   graphicsQuality,
   weatherPreset,
+  matchDuration = 180,
   leaderboard,
   onToggleMute,
   onChangeCameraMode,
   onChangeGraphicsQuality,
   onChangeWeatherPreset,
-  onRewatchIntro,
+  onChangeMatchDuration,
   onNavigateSection,
 }) => {
   return (
@@ -70,7 +73,7 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                 <div>
                   <p className="text-sm font-bold text-white">Stadium &amp; UI Audio</p>
                   <p className="text-xs text-slate-400">
-                    Crowd atmosphere, referee whistle, kicks &amp; intro FX
+                    Crowd chants, referee whistle, kicks &amp; stadium atmosphere
                   </p>
                 </div>
               </div>
@@ -84,6 +87,37 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                 {muted ? 'Muted' : 'Enabled'}
               </button>
             </div>
+
+            {onChangeMatchDuration && (
+              <div className="rounded-xl border border-white/10 bg-[#0C1829] p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-sm font-bold text-white">
+                  <Clock className="h-4 w-4 text-amber-300" />
+                  <span>Default Match Duration</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { sec: 120, label: '2 Min' },
+                      { sec: 180, label: '3 Min' },
+                      { sec: 300, label: '5 Min' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.sec}
+                      type="button"
+                      onClick={() => onChangeMatchDuration(opt.sec)}
+                      className={`rounded-lg py-2 text-xs font-extrabold uppercase transition-colors ${
+                        matchDuration === opt.sec
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-[#122238] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl border border-white/10 bg-[#0C1829] p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
@@ -165,24 +199,14 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => onNavigateSection('profile')}
-                className="flex items-center justify-center gap-2 rounded-xl border border-cyan-400/35 bg-[#0C1D32] px-4 py-3 text-xs font-extrabold text-white hover:border-cyan-300"
-              >
-                <User className="h-4 w-4 text-cyan-300" />
-                <span>Manager Profile &amp; History</span>
-              </button>
-              <button
-                type="button"
-                onClick={onRewatchIntro}
-                className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0C1829] px-4 py-3 text-xs font-extrabold text-slate-200 hover:border-white/40 hover:text-white"
-              >
-                <Film className="h-4 w-4 text-teal-300" />
-                <span>Replay Cinematic Intro</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('profile')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/35 bg-[#0C1D32] px-4 py-3 text-xs font-extrabold text-white hover:border-cyan-300"
+            >
+              <User className="h-4 w-4 text-cyan-300" />
+              <span>Manager Profile &amp; Match History</span>
+            </button>
           </div>
 
           {/* CONTROLS GUIDE */}
@@ -197,10 +221,12 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
                 { key: 'Spacebar (Hold)', desc: 'Charge & shoot ball' },
                 { key: 'E / F', desc: 'Ground pass to teammate' },
                 { key: 'R', desc: 'Threaded through pass' },
+                { key: 'X', desc: 'Skill move / Beat defender' },
+                { key: 'Z', desc: 'Match-Up jockey & contain' },
                 { key: 'T / K', desc: 'Sliding tackle' },
                 { key: 'Q', desc: 'Switch active defender' },
                 { key: 'Shift / C', desc: 'Sprint boost · Camera' },
-                { key: 'Esc / P', desc: 'Pause / Resume match' },
+                { key: 'Esc / P', desc: 'Pause / Substitutions' },
               ].map((ctrl) => (
                 <div key={ctrl.key} className="rounded-lg bg-[#0C1829] px-3 py-2.5">
                   <p className="font-mono-tabular font-bold text-cyan-300">{ctrl.key}</p>

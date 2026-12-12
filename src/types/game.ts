@@ -15,7 +15,11 @@ export type MainSection =
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard';
 
-export type FormationId = '4-2-1-3' | '4-3-3' | '4-4-2' | '3-4-3' | '4-2-3-1';
+export type FormationId = '4-2-1-3' | '4-3-3' | '4-4-2' | '3-4-3' | '4-2-3-1' | '3-5-2';
+
+export type AuthProvider = 'google' | 'guest' | 'facebook';
+
+export type MatchDurationOption = 120 | 180 | 300;
 
 export type TeamPlaystyleId =
   | 'possession'
@@ -122,6 +126,7 @@ export interface PlayerCard {
   ovr: number;
   rarity: CardRarity;
   specialSkill?: string;
+  packId?: PackTierId;
   portraitCrop?: {
     src: string;
     posX: number;
@@ -188,12 +193,37 @@ export interface MatchStats {
   awayPossessionSeconds: number;
   homePasses: number;
   awayPasses: number;
+  homePassAttempts?: number;
+  awayPassAttempts?: number;
+  homeXG?: number;
+  awayXG?: number;
+  homeBoxTouches?: number;
+  awayBoxTouches?: number;
+  homeBigChances?: number;
+  awayBigChances?: number;
+  homeBigChancesMissed?: number;
+  awayBigChancesMissed?: number;
+  homeCorners?: number;
+  awayCorners?: number;
+  homeThrowIns?: number;
+  awayThrowIns?: number;
   homeFouls?: number;
   awayFouls?: number;
   homeYellows?: number;
   awayYellows?: number;
   homeReds?: number;
   awayReds?: number;
+}
+
+export interface PlayerMatchRating {
+  slotIndex: number;
+  name: string;
+  position: string;
+  number: string;
+  rating: number;
+  goals: number;
+  assists: number;
+  isMotm?: boolean;
 }
 
 export interface RadarDot {
@@ -207,6 +237,8 @@ export interface MatchHudState {
   phase: MatchPhase;
   matchKind?: MatchKind;
   half?: 1 | 2;
+  isExtraTime?: boolean;
+  matchPeriodLabel?: string;
   elapsedSeconds: number;
   matchMinute: number;
   homeScore: number;
@@ -224,13 +256,27 @@ export interface MatchHudState {
   goalMinute?: number;
   commentary?: string | null;
   activeFoul?: FoulEventInfo | null;
-  setPieceType?: 'free_kick' | 'penalty' | 'offside_fk' | null;
+  setPieceType?: 'free_kick' | 'penalty' | 'offside_fk' | 'corner' | 'throw_in' | 'goal_kick' | null;
   setPieceSide?: 'home' | 'away' | null;
   injuryAlert?: { playerName: string; side: 'home' | 'away'; severity: 'knock' | 'major' } | null;
   trainingStats?: { goals: number; passes: number; tackles: number; lastShotKmh: number };
   stats: MatchStats;
   radarDots: RadarDot[];
   pvpSide?: 'home' | 'away';
+  playerRatings?: PlayerMatchRating[];
+  motmName?: string | null;
+  activeSlotStaminas?: number[];
+  tiebreakerShootout?: {
+    active: boolean;
+    round: number;
+    homeGoals: number;
+    awayGoals: number;
+    turn: 'home' | 'away';
+    resultsHome: ('goal' | 'miss' | 'pending')[];
+    resultsAway: ('goal' | 'miss' | 'pending')[];
+    statusText: string;
+    finished: boolean;
+  } | null;
 }
 
 export interface InputState {
@@ -244,6 +290,8 @@ export interface InputState {
   throughPressed: boolean;
   tacklePressed: boolean;
   switchPressed: boolean;
+  skillPressed?: boolean;
+  matchUpPressed?: boolean;
   joyX: number;
   joyY: number;
 }
@@ -283,6 +331,11 @@ export interface MissionDef {
 export interface UserProfile {
   playerId: string;
   username: string;
+  dob?: string;
+  authProvider?: AuthProvider;
+  linkedEmail?: string;
+  onboardingComplete?: boolean;
+  preferredMatchDuration?: MatchDurationOption;
   level: number;
   xp: number;
   coins: number;
@@ -343,6 +396,9 @@ export interface PvpRoomInfo {
   hostTeamId: TeamId;
   guestName?: string;
   guestTeamId?: TeamId;
+  isPrivate?: boolean;
+  hostReady?: boolean;
+  guestReady?: boolean;
   status: 'waiting' | 'ready' | 'playing';
 }
 

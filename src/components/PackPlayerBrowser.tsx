@@ -10,11 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import {
-  PLAYER_CARDS,
   POSITION_FILTER_OPTIONS,
   PositionFilterCode,
   getCanonicalPosition,
+  getPackRoster,
 } from '../data/cards';
+import { CountryFlagSvg, getPlayerNationality } from '../data/nationalities';
 import { TEAM_MAP } from '../data/teams';
 import { PlayerCard } from '../types/game';
 import { PlayerCardView } from './PlayerCardView';
@@ -113,6 +114,7 @@ const PlayerMiniThumb: React.FC<PlayerMiniThumbProps> = ({ card, onClick }) => {
 interface PackBrowseBoxesProps {
   packName: string;
   featuredThree: PlayerCard[];
+  packPlayers?: PlayerCard[];
   onShowMoreFeatured: () => void;
   onShowMoreAllPlayers: () => void;
 }
@@ -120,15 +122,18 @@ interface PackBrowseBoxesProps {
 export const PackBrowseBoxes: React.FC<PackBrowseBoxesProps> = ({
   packName,
   featuredThree,
+  packPlayers,
   onShowMoreFeatured,
   onShowMoreAllPlayers,
 }) => {
+  const roster = packPlayers ?? getPackRoster('legendary');
   const topPreviewIds = useMemo(() => {
     const featuredIds = new Set(featuredThree.map((c) => c.id));
-    return PLAYER_CARDS.filter((c) => !featuredIds.has(c.id))
+    return roster
+      .filter((c) => !featuredIds.has(c.id))
       .sort((a, b) => b.ovr - a.ovr)
       .slice(0, 3);
-  }, [featuredThree]);
+  }, [featuredThree, roster]);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -191,7 +196,7 @@ export const PackBrowseBoxes: React.FC<PackBrowseBoxesProps> = ({
               </div>
             </div>
             <span className="font-mono-tabular text-xs font-extrabold text-cyan-300">
-              {PLAYER_CARDS.length} PLAYERS
+              {roster.length} PLAYERS
             </span>
           </div>
 
@@ -340,6 +345,7 @@ export const FeaturedPlayersDetailView: React.FC<FeaturedPlayersDetailViewProps>
 
 interface AllPlayersCollectionViewProps {
   packName: string;
+  players?: PlayerCard[];
   featuredThreeIds: string[];
   collectionIds: string[];
   onBack: () => void;
@@ -347,10 +353,12 @@ interface AllPlayersCollectionViewProps {
 
 export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> = ({
   packName,
+  players,
   featuredThreeIds,
   collectionIds,
   onBack,
 }) => {
+  const roster = useMemo(() => players ?? getPackRoster('legendary'), [players]);
   const [searchQuery, setSearchQuery] = useState('');
   const [positionFilter, setPositionFilter] = useState<PositionFilterCode>('ALL');
   const [sortOrder, setSortOrder] = useState<'ovr-desc' | 'ovr-asc' | 'name-asc'>('ovr-desc');
@@ -359,13 +367,13 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
   const featuredSet = useMemo(() => new Set(featuredThreeIds), [featuredThreeIds]);
 
   const positionCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: PLAYER_CARDS.length };
-    for (const card of PLAYER_CARDS) {
+    const counts: Record<string, number> = { ALL: roster.length };
+    for (const card of roster) {
       const pos = getCanonicalPosition(card);
       counts[pos] = (counts[pos] ?? 0) + 1;
     }
     return counts;
-  }, []);
+  }, [roster]);
 
   const normalizeText = (text: string) =>
     text
@@ -378,13 +386,14 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
 
   const filteredPlayers = useMemo(() => {
     const q = normalizeText(searchQuery.trim());
-    return PLAYER_CARDS.filter((card) => {
+    return roster.filter((card) => {
       if (positionFilter !== 'ALL' && getCanonicalPosition(card) !== positionFilter) {
         return false;
       }
       if (q) {
+        const nat = getPlayerNationality(card);
         const hay = normalizeText(
-          `${card.name} ${card.clubName} ${getCanonicalPosition(card)}`
+          `${card.name} ${card.clubName} ${nat.country} ${getCanonicalPosition(card)}`
         );
         if (!hay.includes(q)) return false;
       }
@@ -394,116 +403,119 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
       if (sortOrder === 'ovr-asc') return a.ovr - b.ovr || a.name.localeCompare(b.name);
       return a.name.localeCompare(b.name);
     });
-  }, [positionFilter, searchQuery, sortOrder]);
+  }, [roster, positionFilter, searchQuery, sortOrder]);
 
   return (
-    <div className="space-y-5 animate-[panelReveal_220ms_cubic-bezier(0.16,1,0.3,1)]">
-      {/* Back Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-cyan-400/45 bg-[#081524]/90 px-4 py-2 text-xs font-extrabold tracking-wider text-cyan-200 uppercase transition-colors hover:bg-cyan-400 hover:text-slate-950"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to {packName}</span>
-        </button>
-
-        <div className="font-mono-tabular text-xs font-bold text-slate-300">
-          {filteredPlayers.length} / {PLAYER_CARDS.length} Unique Players
-        </div>
-      </div>
-
-      <div className="rounded-3xl border border-cyan-400/35 bg-[#06111F]/95 p-5 sm:p-7 space-y-5 shadow-[0_24px_65px_rgba(0,0,0,0.65)]">
-        {/* Title + Search + Sort Row */}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-white/10 pb-4">
-          <div>
-            <p className="text-xs font-bold tracking-[0.26em] text-cyan-300 uppercase">
-              {packName} · Full Draw Pool
-            </p>
-            <h1 className="mt-1 font-display text-3xl sm:text-5xl font-extrabold text-white">
-              ALL 100 PLAYERS
-            </h1>
-            <p className="mt-1 text-xs text-slate-300">
-              100 unique footballers including the Featured 3 stars. Click any card for full ratings.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Search by player name */}
-            <div className="relative flex-1 min-w-[220px] sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search player name..."
-                aria-label="Search player name"
-                className="min-h-[42px] w-full rounded-xl border border-white/15 bg-[#0B192B] pl-9 pr-8 text-xs font-semibold text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#040B16] text-slate-100 animate-[panelReveal_200ms_cubic-bezier(0.16,1,0.3,1)]">
+      {/* Sticky Full-Screen Header + Search + Position Filters */}
+      <header className="sticky top-0 z-30 border-b border-cyan-400/20 bg-[#040B16]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 py-2.5 sm:py-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 px-3.5 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow hover:brightness-110 shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back</span>
+              </button>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold tracking-[0.22em] text-cyan-300 uppercase truncate">
+                  {packName} · Exclusive Pack Roster
+                </p>
+                <h1 className="font-display text-xl sm:text-3xl font-extrabold text-white leading-none truncate">
+                  ALL {roster.length} PLAYERS
+                </h1>
+              </div>
             </div>
 
-            {/* Sort selector */}
-            <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#0B192B] p-1">
-              <ArrowDownUp className="ml-2 h-3.5 w-3.5 text-cyan-300 shrink-0" />
-              {(
-                [
-                  { id: 'ovr-desc', label: 'OVR High' },
-                  { id: 'ovr-asc', label: 'OVR Low' },
-                  { id: 'name-asc', label: 'A–Z' },
-                ] as const
-              ).map((opt) => (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Search by player name or country */}
+              <div className="relative min-w-[190px] sm:w-60">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search player or country..."
+                  aria-label="Search player name or country"
+                  className="min-h-[38px] w-full rounded-xl border border-white/15 bg-[#0B192B] pl-8 pr-8 text-xs font-semibold text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Sort selector */}
+              <div className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#0B192B] p-1">
+                <ArrowDownUp className="ml-1.5 h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                {(
+                  [
+                    { id: 'ovr-desc', label: 'OVR High' },
+                    { id: 'ovr-asc', label: 'OVR Low' },
+                    { id: 'name-asc', label: 'A–Z' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSortOrder(opt.id)}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
+                      sortOrder === opt.id
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="font-mono-tabular text-xs font-bold text-slate-300 whitespace-nowrap">
+                {filteredPlayers.length}/{roster.length}
+              </span>
+            </div>
+          </div>
+
+          {/* Horizontal Scrollable Position Filter Strip */}
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            role="group"
+            aria-label="Filter by position"
+          >
+            {POSITION_FILTER_OPTIONS.map((pos) => {
+              const active = positionFilter === pos;
+              const count = positionCounts[pos] ?? 0;
+              return (
                 <button
-                  key={opt.id}
+                  key={pos}
                   type="button"
-                  onClick={() => setSortOrder(opt.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap ${
-                    sortOrder === opt.id
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                  onClick={() => setPositionFilter(pos)}
+                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1 font-mono-tabular text-[11px] font-extrabold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-[0_0_14px_rgba(34,211,238,0.35)]'
+                      : 'border border-white/10 bg-[#0B192B] text-slate-300 hover:border-cyan-400/45 hover:text-white'
                   }`}
                 >
-                  {opt.label}
+                  <span>{pos}</span>
+                  <span className={active ? 'text-slate-900/80' : 'text-slate-400'}>({count})</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
+      </header>
 
-        {/* Position Filters: ALL, GK, CB, LB, RB, CM, AMF, DMF, LW, RW, CF, ST */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by position">
-          {POSITION_FILTER_OPTIONS.map((pos) => {
-            const active = positionFilter === pos;
-            const count = positionCounts[pos] ?? 0;
-            return (
-              <button
-                key={pos}
-                type="button"
-                onClick={() => setPositionFilter(pos)}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono-tabular text-xs font-extrabold transition-all whitespace-nowrap ${
-                  active
-                    ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
-                    : 'border border-white/10 bg-[#0B192B] text-slate-300 hover:border-cyan-400/45 hover:text-white'
-                }`}
-              >
-                <span>{pos}</span>
-                <span className={active ? 'text-slate-900/80' : 'text-slate-400'}>({count})</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 100 Players Grid */}
+      {/* Main Responsive Grid Container */}
+      <main className="mx-auto max-w-[1440px] px-3 sm:px-6 py-4 sm:py-6">
         {filteredPlayers.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-[#091525] py-14 text-center space-y-3">
             <p className="font-display text-2xl font-bold text-white">No players match your filter</p>
@@ -522,7 +534,7 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {filteredPlayers.map((card) => {
               const isFeatured = featuredSet.has(card.id);
               const isOwned = collectionIds.includes(card.id);
@@ -550,7 +562,7 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
             })}
           </div>
         )}
-      </div>
+      </main>
 
       {/* Player Card Detail Inspector Modal */}
       {inspectedCard && (
@@ -583,17 +595,27 @@ export const AllPlayersCollectionView: React.FC<AllPlayersCollectionViewProps> =
             />
 
             <div className="mt-4 w-full space-y-2 border-t border-white/10 pt-3 text-left">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-2xl font-extrabold text-white">
                     {inspectedCard.name}
                   </h2>
-                  <p className="text-xs text-slate-300">
-                    {inspectedCard.clubName} · {getCanonicalPosition(inspectedCard)} · #
-                    {inspectedCard.number}
-                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
+                    <CountryFlagSvg
+                      code={getPlayerNationality(inspectedCard).code}
+                      title={getPlayerNationality(inspectedCard).country}
+                      className="h-3 w-4"
+                    />
+                    <span className="font-semibold text-white">
+                      {getPlayerNationality(inspectedCard).country}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{inspectedCard.clubName}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{getCanonicalPosition(inspectedCard)}</span>
+                  </div>
                 </div>
-                <span className="font-mono-tabular text-2xl font-extrabold text-[#FDE047]">
+                <span className="font-mono-tabular text-2xl font-extrabold text-[#FDE047] shrink-0">
                   {inspectedCard.ovr} OVR
                 </span>
               </div>

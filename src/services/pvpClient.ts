@@ -72,10 +72,18 @@ export class PvpSocketClient {
       const room = msg.room as PvpRoomInfo;
       this.callbacks.onStatusChange('waiting', 'Room created. Waiting for opponent...');
       this.callbacks.onRoomUpdate(room, 'home');
-    } else if (type === 'room_ready') {
-      this.side = msg.side as 'home' | 'away';
+    } else if (type === 'room_ready' || type === 'room_updated') {
+      if (msg.side === 'home' || msg.side === 'away') {
+        this.side = msg.side;
+      }
       const room = msg.room as PvpRoomInfo;
-      this.callbacks.onStatusChange('ready', 'Both players connected. Ready for kickoff!');
+      const statusText =
+        room.hostReady && room.guestReady
+          ? 'Both players ready! Kick off match.'
+          : room.guestName
+            ? 'Both players connected. Confirm Ready!'
+            : 'Waiting for opponent...';
+      this.callbacks.onStatusChange(room.guestName ? 'ready' : 'waiting', statusText);
       this.callbacks.onRoomUpdate(room, this.side);
     } else if (type === 'match_started') {
       const room = msg.room as PvpRoomInfo;
@@ -95,14 +103,25 @@ export class PvpSocketClient {
     }
   }
 
-  public async createRoom(playerId: string, username: string, teamId: TeamId) {
+  public async createRoom(playerId: string, username: string, teamId: TeamId, isPrivate = false) {
     const ws = await this.connect();
-    ws.send(JSON.stringify({ type: 'create_room', playerId, username, teamId }));
+    ws.send(JSON.stringify({ type: 'create_room', playerId, username, teamId, isPrivate }));
+  }
+
+  public async quickMatch(playerId: string, username: string, teamId: TeamId) {
+    const ws = await this.connect();
+    ws.send(JSON.stringify({ type: 'quick_match', playerId, username, teamId }));
   }
 
   public async joinRoom(code: string, playerId: string, username: string, teamId: TeamId) {
     const ws = await this.connect();
     ws.send(JSON.stringify({ type: 'join_room', code, playerId, username, teamId }));
+  }
+
+  public setReady(ready: boolean) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'set_ready', ready }));
+    }
   }
 
   public startMatch() {

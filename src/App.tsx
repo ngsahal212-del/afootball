@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
-import { CinematicIntro } from './components/CinematicIntro';
-import { CoverScreen } from './components/CoverScreen';
 import { DailyPenaltyOverlay } from './components/DailyGamePanel';
+import { FirstTimeSetupScreen } from './components/FirstTimeSetupScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MatchHud } from './components/MatchHud';
 import { MobileControls } from './components/MobileControls';
@@ -44,11 +43,14 @@ import { FootballEngine } from './three/FootballEngine';
 import { loadProcessedTriangleLogo } from './utils/logoTexture';
 import {
   AIDifficulty,
+  AuthProvider,
   CameraMode,
   DailyLeaderboardEntry,
+  FormationId,
   GraphicsQuality,
   InputState,
   MainSection,
+  MatchDurationOption,
   MatchHistoryEntry,
   MatchHudState,
   MatchKind,
@@ -173,48 +175,52 @@ function createDefaultProfile(): UserProfile {
   };
 }
 
-function loadProfile(): UserProfile {
+function normalizeProfile(p: Partial<UserProfile>): UserProfile {
   const def = createDefaultProfile();
+  const collectionIds =
+    Array.isArray(p.collectionIds) && p.collectionIds.length >= 11
+      ? p.collectionIds.filter((id) => Boolean(CARD_MAP[id]))
+      : def.collectionIds;
+  const lineupCardIds =
+    Array.isArray(p.lineupCardIds) && p.lineupCardIds.length === 11
+      ? p.lineupCardIds.map((id, i) => (CARD_MAP[id] ? id : def.lineupCardIds[i]))
+      : def.lineupCardIds;
+
+  return {
+    ...def,
+    ...p,
+    gems: typeof p.gems === 'number' && !Number.isNaN(p.gems) ? p.gems : def.gems,
+    gp: typeof p.gp === 'number' && !Number.isNaN(p.gp) ? p.gp : def.gp,
+    favoriteTeamId:
+      p.favoriteTeamId && TEAM_MAP[p.favoriteTeamId] ? p.favoriteTeamId : def.favoriteTeamId,
+    formation: p.formation && FORMATIONS[p.formation] ? p.formation : def.formation,
+    managerId: typeof p.managerId === 'string' && p.managerId ? p.managerId : def.managerId,
+    playstyle: p.playstyle ?? def.playstyle,
+    captainIndex:
+      typeof p.captainIndex === 'number' && p.captainIndex >= 0 && p.captainIndex <= 10
+        ? p.captainIndex
+        : def.captainIndex,
+    homeKitId: typeof p.homeKitId === 'string' && p.homeKitId ? p.homeKitId : def.homeKitId,
+    awayKitId: typeof p.awayKitId === 'string' && p.awayKitId ? p.awayKitId : def.awayKitId,
+    collectionIds: Array.from(new Set([...STARTER_COLLECTION_IDS, ...collectionIds])),
+    lineupCardIds,
+    unlockedAchievements: Array.isArray(p.unlockedAchievements) ? p.unlockedAchievements : [],
+    claimedMissions: Array.isArray(p.claimedMissions) ? p.claimedMissions : [],
+    readNotificationIds: Array.isArray(p.readNotificationIds) ? p.readNotificationIds : [],
+    matchHistory: Array.isArray(p.matchHistory) ? p.matchHistory.slice(0, 25) : [],
+    stats: { ...def.stats, ...(p.stats ?? {}) },
+    level: computeLevel(typeof p.xp === 'number' && !Number.isNaN(p.xp) ? p.xp : 0),
+  };
+}
+
+function loadProfile(): UserProfile {
   try {
     const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (!raw) return def;
+    if (!raw) return createDefaultProfile();
     const p = JSON.parse(raw) as Partial<UserProfile>;
-    const collectionIds =
-      Array.isArray(p.collectionIds) && p.collectionIds.length >= 11
-        ? p.collectionIds.filter((id) => Boolean(CARD_MAP[id]))
-        : def.collectionIds;
-    const lineupCardIds =
-      Array.isArray(p.lineupCardIds) && p.lineupCardIds.length === 11
-        ? p.lineupCardIds.map((id, i) => (CARD_MAP[id] ? id : def.lineupCardIds[i]))
-        : def.lineupCardIds;
-
-    return {
-      ...def,
-      ...p,
-      gems: typeof p.gems === 'number' && !Number.isNaN(p.gems) ? p.gems : def.gems,
-      gp: typeof p.gp === 'number' && !Number.isNaN(p.gp) ? p.gp : def.gp,
-      favoriteTeamId:
-        p.favoriteTeamId && TEAM_MAP[p.favoriteTeamId] ? p.favoriteTeamId : def.favoriteTeamId,
-      formation: p.formation && FORMATIONS[p.formation] ? p.formation : def.formation,
-      managerId: typeof p.managerId === 'string' && p.managerId ? p.managerId : def.managerId,
-      playstyle: p.playstyle ?? def.playstyle,
-      captainIndex:
-        typeof p.captainIndex === 'number' && p.captainIndex >= 0 && p.captainIndex <= 10
-          ? p.captainIndex
-          : def.captainIndex,
-      homeKitId: typeof p.homeKitId === 'string' && p.homeKitId ? p.homeKitId : def.homeKitId,
-      awayKitId: typeof p.awayKitId === 'string' && p.awayKitId ? p.awayKitId : def.awayKitId,
-      collectionIds: Array.from(new Set([...STARTER_COLLECTION_IDS, ...collectionIds])),
-      lineupCardIds,
-      unlockedAchievements: Array.isArray(p.unlockedAchievements) ? p.unlockedAchievements : [],
-      claimedMissions: Array.isArray(p.claimedMissions) ? p.claimedMissions : [],
-      readNotificationIds: Array.isArray(p.readNotificationIds) ? p.readNotificationIds : [],
-      matchHistory: Array.isArray(p.matchHistory) ? p.matchHistory.slice(0, 25) : [],
-      stats: { ...def.stats, ...(p.stats ?? {}) },
-      level: computeLevel(p.xp ?? 0),
-    };
+    return normalizeProfile(p);
   } catch {
-    return def;
+    return createDefaultProfile();
   }
 }
 
@@ -292,7 +298,9 @@ export default function App() {
 
   const initialJoinCode = useMemo(() => readInitialRoomParam(), []);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
-  const [bootStage, setBootStage] = useState<'intro' | 'cover' | 'loading' | 'home'>('intro');
+  const [bootStage, setBootStage] = useState<'setup' | 'loading' | 'home'>(() =>
+    profile.onboardingComplete ? 'loading' : 'setup'
+  );
   const [activeSection, setActiveSection] = useState<MainSection>(() =>
     initialJoinCode ? 'match' : 'home'
   );
@@ -335,9 +343,12 @@ export default function App() {
     throughPressed: false,
     tacklePressed: false,
     switchPressed: false,
+    skillPressed: false,
+    matchUpPressed: false,
     joyX: 0,
     joyY: 0,
   });
+  const lastDailyPenaltyIdsRef = useRef<{ takerId?: string; gkId?: string }>({});
 
   const matchKindRef = useRef(matchKind);
   matchKindRef.current = matchKind;
@@ -354,6 +365,10 @@ export default function App() {
   const opponentTeamIdRef = useRef(opponentTeamId);
   opponentTeamIdRef.current = opponentTeamId;
   const pvpPulseTimersRef = useRef<Record<string, number>>({});
+  const latestProfileRef = useRef(profile);
+  latestProfileRef.current = profile;
+  const hudPhaseRef = useRef(hud.phase);
+  hudPhaseRef.current = hud.phase;
 
   useEffect(() => {
     return () => {
@@ -362,6 +377,20 @@ export default function App() {
   }, []);
 
   const todayKey = getTodayKey();
+  const preferredMatchDuration: MatchDurationOption = profile.preferredMatchDuration ?? 180;
+  const ownedCards = useMemo(() => {
+    const seen = new Set<string>();
+    const list: PlayerCard[] = [];
+    profile.collectionIds.forEach((id) => {
+      const card = CARD_MAP[id];
+      if (card && !seen.has(card.id)) {
+        seen.add(card.id);
+        list.push(card);
+      }
+    });
+    return list;
+  }, [profile.collectionIds]);
+
   const clubRatings = useMemo(
     () => computeTeamRatingsFromCards(profile.lineupCardIds, selectedTeamId),
     [profile.lineupCardIds, selectedTeamId]
@@ -371,6 +400,7 @@ export default function App() {
   const updateProfile = useCallback((updater: (prev: UserProfile) => UserProfile) => {
     setProfile((prev) => {
       const updated = applyAchievements(updater(prev));
+      latestProfileRef.current = updated;
       try {
         localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(updated));
       } catch {
@@ -414,6 +444,25 @@ export default function App() {
     }
     return TEAM_MAP[opponentTeamId];
   }, [matchKind, pvpRoom, opponentTeamId]);
+
+  const latestInitConfigRef = useRef({
+    homeTeam,
+    awayTeam,
+    useMyClubXI,
+    cameraMode,
+    graphicsQuality,
+    weatherPreset,
+    preferredMatchDuration,
+  });
+  latestInitConfigRef.current = {
+    homeTeam,
+    awayTeam,
+    useMyClubXI,
+    cameraMode,
+    graphicsQuality,
+    weatherPreset,
+    preferredMatchDuration,
+  };
 
   const handleMatchEnd = useCallback(
     (stats: MatchStats) => {
@@ -541,24 +590,27 @@ export default function App() {
       ]);
 
       reportProgress(48, 'BUILDING 3D STADIUM & PLAYERS');
+      const liveProfile = latestProfileRef.current;
+      const liveCfg = latestInitConfigRef.current;
       try {
         if (!engineRef.current && mountRef.current) {
           const engine = new FootballEngine(
             mountRef.current,
-            homeTeam,
-            awayTeam,
+            liveCfg.homeTeam,
+            liveCfg.awayTeam,
             (nextHud) => setHud(nextHud),
             handleMatchEnd
           );
-          if (useMyClubXI) {
-            const cards = profile.lineupCardIds.map((id) => CARD_MAP[id]).filter(Boolean);
+          if (liveCfg.useMyClubXI) {
+            const cards = liveProfile.lineupCardIds.map((id) => CARD_MAP[id]).filter(Boolean);
             if (cards.length === 11) {
-              engine.applyCustomClubLineup(cards, profile.formation);
+              engine.applyCustomClubLineup(cards, liveProfile.formation);
             }
           }
-          engine.setCameraMode(cameraMode);
-          engine.setGraphicsQuality(graphicsQuality);
-          engine.setWeatherPreset(weatherPreset);
+          engine.setCameraMode(liveCfg.cameraMode);
+          engine.setGraphicsQuality(liveCfg.graphicsQuality);
+          engine.setWeatherPreset(liveCfg.weatherPreset);
+          engine.setMatchDuration(liveCfg.preferredMatchDuration);
           engineRef.current = engine;
         }
       } catch (err) {
@@ -569,7 +621,7 @@ export default function App() {
       const [, lbData] = await Promise.all([
         withTimeout(fetchOpenRooms(), 1000),
         withTimeout(fetchDailyLeaderboard(), 1000),
-        withTimeout(syncProfileToServer(profile), 1000),
+        withTimeout(syncProfileToServer(latestProfileRef.current), 1000),
       ]);
       if (lbData && 'entries' in lbData) {
         setLeaderboard(lbData.entries);
@@ -577,14 +629,13 @@ export default function App() {
 
       reportProgress(100, 'READY FOR KICKOFF');
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [handleMatchEnd]
   );
 
-  // Sync teams and custom My Club XI into 3D engine whenever home/away or lineup updates
+  // Sync teams and custom My Club XI into 3D engine while in menu (avoid clobbering live subs/formations mid-match)
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine) return;
+    if (!engine || hud.phase !== 'menu' || matchKind === 'pvp') return;
     engine.setTeams(homeTeam, awayTeam);
     if (useMyClubXI && (matchKind === 'ai' || matchKind === 'training')) {
       const cards = profile.lineupCardIds.map((id) => CARD_MAP[id]).filter(Boolean);
@@ -592,7 +643,11 @@ export default function App() {
         engine.applyCustomClubLineup(cards, profile.formation);
       }
     }
-  }, [homeTeam, awayTeam, useMyClubXI, matchKind, profile.lineupCardIds, profile.formation, bootStage]);
+  }, [homeTeam, awayTeam, useMyClubXI, matchKind, profile.lineupCardIds, profile.formation, bootStage, hud.phase]);
+
+  useEffect(() => {
+    engineRef.current?.setMatchDuration(preferredMatchDuration);
+  }, [preferredMatchDuration, bootStage]);
 
   useEffect(() => {
     engineRef.current?.setCameraMode(cameraMode);
@@ -729,6 +784,8 @@ export default function App() {
       if (code === 'KeyR') applyEngineInput({ throughPressed: true });
       if (code === 'KeyT' || code === 'KeyK') applyEngineInput({ tacklePressed: true });
       if (code === 'KeyQ') applyEngineInput({ switchPressed: true });
+      if (code === 'KeyX') applyEngineInput({ skillPressed: true });
+      if (code === 'KeyZ') applyEngineInput({ matchUpPressed: true });
 
       if (
         code === 'KeyC' &&
@@ -760,13 +817,34 @@ export default function App() {
       if (code === 'KeyR') applyEngineInput({ throughPressed: false });
       if (code === 'KeyT' || code === 'KeyK') applyEngineInput({ tacklePressed: false });
       if (code === 'KeyQ') applyEngineInput({ switchPressed: false });
+      if (code === 'KeyX') applyEngineInput({ skillPressed: false });
+      if (code === 'KeyZ') applyEngineInput({ matchUpPressed: false });
+    };
+
+    const onBlur = () => {
+      applyEngineInput({
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        sprint: false,
+        shootPressed: false,
+        passPressed: false,
+        throughPressed: false,
+        tacklePressed: false,
+        switchPressed: false,
+        skillPressed: false,
+        matchUpPressed: false,
+      });
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   }, [hud.phase, applyEngineInput]);
 
@@ -807,10 +885,24 @@ export default function App() {
     );
   }, []);
 
-  const handleCreatePvpRoom = async () => {
+  const handleCreatePvpRoom = async (isPrivate = false) => {
     setPvpError(null);
     try {
       await pvpClientRef.current?.createRoom(
+        profile.playerId,
+        profile.username,
+        selectedTeamId,
+        isPrivate
+      );
+    } catch {
+      setPvpError('Unable to reach AFOOTBALL multiplayer server.');
+    }
+  };
+
+  const handleQuickMatchPvp = async () => {
+    setPvpError(null);
+    try {
+      await pvpClientRef.current?.quickMatch(
         profile.playerId,
         profile.username,
         selectedTeamId
@@ -832,6 +924,10 @@ export default function App() {
     } catch {
       setPvpError('Unable to reach AFOOTBALL multiplayer server.');
     }
+  };
+
+  const handleSetPvpReady = (ready: boolean) => {
+    pvpClientRef.current?.setReady(ready);
   };
 
   const handleStartPvpMatch = () => {
@@ -998,85 +1094,100 @@ export default function App() {
     setActiveSection('match');
   }, []);
 
-  const handleRewatchIntro = useCallback(() => {
-    setBootStage('intro');
-  }, []);
+  const handleStartPenalty = useCallback(
+    (takerCardId?: string, gkCardId?: string) => {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      setIsPracticePenalty(false);
+      setMatchKind('ai');
+      setLastPenaltyReward({ coins: 0, xp: 0 });
+      fetchDailyLeaderboard().then((res) => setLeaderboard(res.entries));
 
-  const handleStartPenalty = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    setIsPracticePenalty(false);
-    setMatchKind('ai');
-    setLastPenaltyReward({ coins: 0, xp: 0 });
-    fetchDailyLeaderboard().then((res) => setLeaderboard(res.entries));
-
-    engineRef.current?.startPenaltyMode(
-      (nextPenalty) => setPenaltyHud(nextPenalty),
-      async (goals, points) => {
-        const today = getTodayKey();
-        const isFirstToday =
-          profile.dailyPenaltyDate !== today || !profile.dailyPenaltyCompleted;
-        const coinsEarned = goals * 120 + (isFirstToday ? 300 : 40);
-        const gemsEarned = goals * 6 + (isFirstToday ? 25 : 5);
-        const xpEarned = goals * 35 + (isFirstToday ? 140 : 40);
-        setLastPenaltyReward({ coins: coinsEarned, xp: xpEarned });
-
-        const historyEntry: MatchHistoryEntry = {
-          id: `pen_${Date.now()}`,
-          date: today,
-          mode: 'Daily Penalty',
-          detail: `${points} pts`,
-          homeTeam: profile.username,
-          awayTeam: 'GK AI',
-          homeScore: goals,
-          awayScore: 5 - goals,
-          result: goals >= 3 ? 'WIN' : 'LOSS',
-          coinsEarned,
-          xpEarned,
-        };
-
-        updateProfile((prev) => {
-          const prevBest = prev.dailyPenaltyDate === today ? prev.dailyPenaltyBestScore : 0;
-          const nextXp = prev.xp + xpEarned;
-          const unlocked = new Set(prev.unlockedAchievements);
-          let extraCoins = 0;
-          let extraXp = 0;
-          if (goals >= 4 && !unlocked.has('penalty_ace')) {
-            const def = ACHIEVEMENTS.find((a) => a.id === 'penalty_ace');
-            if (def) {
-              unlocked.add('penalty_ace');
-              extraCoins += def.rewardCoins;
-              extraXp += def.rewardXp;
-            }
-          }
-          return {
-            ...prev,
-            coins: prev.coins + coinsEarned + extraCoins,
-            gems: prev.gems + gemsEarned,
-            gp: prev.gp + coinsEarned * 20,
-            xp: nextXp + extraXp,
-            level: computeLevel(nextXp + extraXp),
-            dailyPenaltyDate: today,
-            dailyPenaltyCompleted: true,
-            dailyPenaltyBestScore: Math.max(prevBest, points),
-            unlockedAchievements: Array.from(unlocked),
-            matchHistory: [historyEntry, ...prev.matchHistory].slice(0, 25),
-          };
-        });
-
-        try {
-          const lb = await submitDailyScore({
-            playerId: profile.playerId,
-            username: profile.username,
-            score: points,
-            goals,
-          });
-          setLeaderboard(lb.entries);
-        } catch {
-          // ignore network errors gracefully
-        }
+      if (takerCardId !== undefined || gkCardId !== undefined) {
+        lastDailyPenaltyIdsRef.current = { takerId: takerCardId, gkId: gkCardId };
       }
-    );
-  }, [profile.dailyPenaltyDate, profile.dailyPenaltyCompleted, profile.playerId, profile.username, updateProfile]);
+      const resolvedTaker =
+        lastDailyPenaltyIdsRef.current.takerId && CARD_MAP[lastDailyPenaltyIdsRef.current.takerId]
+          ? CARD_MAP[lastDailyPenaltyIdsRef.current.takerId]
+          : null;
+      const resolvedGk =
+        lastDailyPenaltyIdsRef.current.gkId && CARD_MAP[lastDailyPenaltyIdsRef.current.gkId]
+          ? CARD_MAP[lastDailyPenaltyIdsRef.current.gkId]
+          : null;
+
+      engineRef.current?.startPenaltyMode(
+        (nextPenalty) => setPenaltyHud(nextPenalty),
+        async (goals, points) => {
+          const currentProf = latestProfileRef.current;
+          const today = getTodayKey();
+          const isFirstToday =
+            currentProf.dailyPenaltyDate !== today || !currentProf.dailyPenaltyCompleted;
+          const coinsEarned = goals * 120 + (isFirstToday ? 300 : 40);
+          const gemsEarned = goals * 6 + (isFirstToday ? 25 : 5);
+          const xpEarned = goals * 35 + (isFirstToday ? 140 : 40);
+          setLastPenaltyReward({ coins: coinsEarned, xp: xpEarned });
+
+          const historyEntry: MatchHistoryEntry = {
+            id: `pen_${Date.now()}`,
+            date: today,
+            mode: 'Daily Penalty',
+            detail: `${points} pts`,
+            homeTeam: currentProf.username,
+            awayTeam: 'GK AI',
+            homeScore: goals,
+            awayScore: 5 - goals,
+            result: goals >= 3 ? 'WIN' : 'LOSS',
+            coinsEarned,
+            xpEarned,
+          };
+
+          updateProfile((prev) => {
+            const prevBest = prev.dailyPenaltyDate === today ? prev.dailyPenaltyBestScore : 0;
+            const nextXp = prev.xp + xpEarned;
+            const unlocked = new Set(prev.unlockedAchievements);
+            let extraCoins = 0;
+            let extraXp = 0;
+            if (goals >= 4 && !unlocked.has('penalty_ace')) {
+              const def = ACHIEVEMENTS.find((a) => a.id === 'penalty_ace');
+              if (def) {
+                unlocked.add('penalty_ace');
+                extraCoins += def.rewardCoins;
+                extraXp += def.rewardXp;
+              }
+            }
+            return {
+              ...prev,
+              coins: prev.coins + coinsEarned + extraCoins,
+              gems: prev.gems + gemsEarned,
+              gp: prev.gp + coinsEarned * 20,
+              xp: nextXp + extraXp,
+              level: computeLevel(nextXp + extraXp),
+              dailyPenaltyDate: today,
+              dailyPenaltyCompleted: true,
+              dailyPenaltyBestScore: Math.max(prevBest, points),
+              unlockedAchievements: Array.from(unlocked),
+              matchHistory: [historyEntry, ...prev.matchHistory].slice(0, 25),
+            };
+          });
+
+          try {
+            const lb = await submitDailyScore({
+              playerId: currentProf.playerId,
+              username: currentProf.username,
+              score: points,
+              goals,
+            });
+            setLeaderboard(lb.entries);
+          } catch {
+            // ignore network errors gracefully
+          }
+        },
+        false,
+        resolvedTaker,
+        resolvedGk
+      );
+    },
+    [updateProfile]
+  );
 
   const handleSaveSquad = useCallback(
     (payload: SquadSavePayload) => {
@@ -1124,21 +1235,83 @@ export default function App() {
     setMuted(nextMuted);
   };
 
-  const handleIntroComplete = useCallback(() => setBootStage('cover'), []);
-  const handleCoverStartClick = useCallback(() => setBootStage('loading'), []);
+  const handleSubstitutePlayer = useCallback(
+    (slotIdx: number, card: PlayerCard) => {
+      engineRef.current?.substituteHomePlayer(slotIdx, card);
+      updateProfile((prev) => {
+        const next = [...prev.lineupCardIds];
+        const existingIdx = next.indexOf(card.id);
+        if (existingIdx >= 0 && existingIdx < 11) {
+          next[existingIdx] = next[slotIdx];
+        }
+        next[slotIdx] = card.id;
+        return { ...prev, lineupCardIds: next };
+      });
+    },
+    [updateProfile]
+  );
+
+  const handleChangeLiveFormation = useCallback(
+    (formation: FormationId) => {
+      engineRef.current?.setLiveFormation(formation);
+      updateProfile((prev) => ({ ...prev, formation }));
+    },
+    [updateProfile]
+  );
+
+  const handleCompleteFirstTimeSetup = useCallback(
+    (payload: {
+      username: string;
+      dob: string;
+      authProvider: AuthProvider;
+      linkedEmail?: string;
+    }) => {
+      updateProfile((prev) => ({
+        ...prev,
+        username: payload.username,
+        dob: payload.dob,
+        authProvider: payload.authProvider,
+        linkedEmail: payload.linkedEmail,
+        onboardingComplete: true,
+      }));
+      setBootStage('loading');
+    },
+    [updateProfile]
+  );
+
+  const handleRecoverProfile = useCallback((recovered: UserProfile) => {
+    const normalized = normalizeProfile({
+      ...recovered,
+      onboardingComplete: true,
+    });
+    latestProfileRef.current = normalized;
+    setProfile(normalized);
+    setSelectedTeamId(normalized.favoriteTeamId);
+    setOpponentTeamId(getDefaultOpponent(normalized.favoriteTeamId).id);
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      // ignore quota
+    }
+    setBootStage('loading');
+  }, []);
+
   const handleLoadingComplete = useCallback(() => setBootStage('home'), []);
 
   const isMenu = hud.phase === 'menu';
-  const isPenalty = hud.phase === 'penalty';
+  const isPenaltyOverlay =
+    hud.phase === 'penalty' && !hud.tiebreakerShootout?.active;
+  const isTiebreakerShootout =
+    hud.phase === 'penalty' && Boolean(hud.tiebreakerShootout?.active);
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#070A0F]">
-      {bootStage === 'intro' && (
-        <CinematicIntro onComplete={handleIntroComplete} />
-      )}
-
-      {bootStage === 'cover' && (
-        <CoverScreen onStartClick={handleCoverStartClick} />
+      {bootStage === 'setup' && (
+        <FirstTimeSetupScreen
+          defaultUsername={profile.username}
+          onCompleteNewProfile={handleCompleteFirstTimeSetup}
+          onRecoverProfile={handleRecoverProfile}
+        />
       )}
 
       {bootStage === 'loading' && (
@@ -1176,6 +1349,10 @@ export default function App() {
           pvpError={pvpError}
           matchSubMode={matchSubMode}
           initialJoinCode={initialJoinCode}
+          preferredMatchDuration={preferredMatchDuration}
+          onChangeMatchDuration={(dur) =>
+            updateProfile((prev) => ({ ...prev, preferredMatchDuration: dur }))
+          }
           onSelectSection={setActiveSection}
           onOpenMatchMode={handleOpenMatchMode}
           onSelectTeam={handleSelectTeam}
@@ -1189,7 +1366,9 @@ export default function App() {
           onStartTrainingMatch={handleStartTrainingMatch}
           onStartPracticePenalty={handleStartPracticePenalty}
           onCreatePvpRoom={handleCreatePvpRoom}
+          onQuickMatchPvp={handleQuickMatchPvp}
           onJoinPvpRoom={handleJoinPvpRoom}
+          onSetPvpReady={handleSetPvpReady}
           onStartPvpMatch={handleStartPvpMatch}
           onLeavePvpRoom={handleLeavePvpRoom}
           onClaimSpinReward={handleClaimSpinReward}
@@ -1205,11 +1384,10 @@ export default function App() {
             updateProfile((prev) => ({ ...prev, username: name.slice(0, 18) }))
           }
           onToggleMute={handleToggleMute}
-          onRewatchIntro={handleRewatchIntro}
         />
       )}
 
-      {isPenalty && (
+      {isPenaltyOverlay && (
         <DailyPenaltyOverlay
           state={penaltyHud}
           leaderboard={leaderboard}
@@ -1218,12 +1396,12 @@ export default function App() {
           isPractice={isPracticePenalty}
           onAimChange={(ax, ay, pwr) => engineRef.current?.setPenaltyAim(ax, ay, pwr)}
           onShoot={() => engineRef.current?.shootPenalty()}
-          onReplay={isPracticePenalty ? handleStartPracticePenalty : handleStartPenalty}
+          onReplay={isPracticePenalty ? handleStartPracticePenalty : () => handleStartPenalty()}
           onExit={handleReturnMenu}
         />
       )}
 
-      {!isMenu && !isPenalty && (
+      {!isMenu && !isPenaltyOverlay && (
         <>
           <MatchHud
             hud={hud}
@@ -1245,6 +1423,9 @@ export default function App() {
             graphicsQuality={graphicsQuality}
             weatherPreset={weatherPreset}
             muted={muted}
+            ownedCards={ownedCards}
+            lineupCardIds={profile.lineupCardIds}
+            formation={profile.formation}
             onCameraModeChange={setCameraMode}
             onChangeGraphicsQuality={setGraphicsQuality}
             onChangeWeatherPreset={setWeatherPreset}
@@ -1257,8 +1438,15 @@ export default function App() {
             onResumeSecondHalf={() => engineRef.current?.resumeSecondHalf()}
             onSkipReplay={() => engineRef.current?.skipReplay()}
             onResetTrainingBall={() => engineRef.current?.resetTrainingBall()}
+            onSubstitutePlayer={handleSubstitutePlayer}
+            onChangeLiveFormation={handleChangeLiveFormation}
+            onStartExtraTime={() => engineRef.current?.startExtraTime()}
+            onStartTiebreakerShootout={() => engineRef.current?.startTiebreakerShootout()}
+            onTiebreakerAimChange={(aimX) => engineRef.current?.setPenaltyAim(aimX, 0.45, 0.8)}
+            onTiebreakerShoot={() => engineRef.current?.shootPenalty()}
+            onTiebreakerKeeperDive={(dir) => engineRef.current?.triggerTiebreakerKeeperDive(dir)}
           />
-          {(hud.phase === 'playing' || hud.phase === 'set_piece') && (
+          {(hud.phase === 'playing' || hud.phase === 'set_piece') && !isTiebreakerShootout && (
             <MobileControls
               onJoystickChange={(x, y) => applyEngineInput({ joyX: x, joyY: y })}
               onSprintChange={(sprinting) => applyEngineInput({ sprint: sprinting })}
@@ -1297,8 +1485,18 @@ export default function App() {
                   engineRef.current?.triggerMobileSwitch();
                 }
               }}
+              onSkill={() => {
+                if (matchKind !== 'pvp') {
+                  engineRef.current?.triggerMobileSkill();
+                }
+              }}
+              onMatchUpChange={(pressed) => {
+                inputRef.current.matchUpPressed = pressed;
+                engineRef.current?.triggerMobileMatchUp(pressed);
+              }}
               shotCharge={hud.shotCharge}
               hasBall={hud.hasBall}
+              hidden={isTiebreakerShootout}
             />
           )}
         </>

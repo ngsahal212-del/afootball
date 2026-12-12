@@ -25,6 +25,7 @@ import {
   PLAYSTYLES,
   PLAYSTYLE_MAP,
   computeCollectiveStrength,
+  computeTeamChemistry,
   getAllKitOptions,
   getPositionFit,
   resolveTeamKit,
@@ -40,7 +41,8 @@ import {
 import { useViewportMode } from '../utils/viewport';
 import { ClubCrest } from './ClubCrest';
 import { PlayerCardView } from './PlayerCardView';
-import { KitShirtIcon, ManagerPortraitSvg, PlayerFaceThumbnail } from './SquadVisuals';
+import { SquadPitchCard } from './SquadPitchCard';
+import { KitShirtIcon, ManagerPortraitSvg } from './SquadVisuals';
 
 export interface SquadSavePayload {
   formation: FormationId;
@@ -66,47 +68,6 @@ type ActiveModal =
   | { type: 'formation' }
   | { type: 'manager' }
   | { type: 'kits'; tab: 'club' | 'homeKit' | 'awayKit' };
-
-const RARITY_CARD_FRAME: Record<string, { foil: string; edge: string; ovr: string }> = {
-  common: {
-    foil: 'from-slate-400/25 via-slate-600/10 to-transparent',
-    edge: 'border-slate-400/55',
-    ovr: 'text-white',
-  },
-  rare: {
-    foil: 'from-emerald-400/30 via-teal-500/10 to-transparent',
-    edge: 'border-emerald-400/70',
-    ovr: 'text-emerald-300',
-  },
-  epic: {
-    foil: 'from-fuchsia-500/35 via-purple-600/15 to-transparent',
-    edge: 'border-purple-400/75',
-    ovr: 'text-purple-200',
-  },
-  legendary: {
-    foil: 'from-amber-400/45 via-yellow-500/15 to-transparent',
-    edge: 'border-amber-400/85',
-    ovr: 'text-amber-300',
-  },
-  iconic: {
-    foil: 'from-emerald-400/45 via-amber-400/20 to-transparent',
-    edge: 'border-[#D4AF37]',
-    ovr: 'text-[#FDE047]',
-  },
-  special: {
-    foil: 'from-cyan-400/45 via-emerald-400/20 to-transparent',
-    edge: 'border-cyan-300',
-    ovr: 'text-amber-300',
-  },
-};
-
-function getShortCardName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length <= 1) return fullName;
-  const last = parts[parts.length - 1];
-  if (last === 'Jr' && parts.length >= 2) return `${parts[parts.length - 2]} Jr`;
-  return last;
-}
 
 export const MyClubPanel: React.FC<MyClubPanelProps> = ({
   profile,
@@ -142,6 +103,16 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
   const [draggingFrom, setDraggingFrom] = useState<number | null>(null);
   const [hoverSlot, setHoverSlot] = useState<number | null>(null);
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
+  const swapTwoSlotsRef = useRef<(fromIdx: number, toIdx: number) => void>(() => {});
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync if external profile updates (e.g. from Pack Spin)
   useEffect(() => {
@@ -185,6 +156,11 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
     [draftLineup, draftFormation, draftManagerId, draftPlaystyle]
   );
 
+  const teamChemistry = useMemo(
+    () => computeTeamChemistry(draftLineup, draftFormation, draftManagerId, draftPlaystyle),
+    [draftLineup, draftFormation, draftManagerId, draftPlaystyle]
+  );
+
   const ratings = useMemo(
     () => computeTeamRatingsFromCards(draftLineup, draftTeamId),
     [draftLineup, draftTeamId]
@@ -223,7 +199,13 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
       awayKitId: override?.awayKitId ?? draftAwayKitId,
     });
     setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 1800);
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
+    savedTimerRef.current = window.setTimeout(() => {
+      savedTimerRef.current = null;
+      setSavedNotice(false);
+    }, 1800);
   };
 
   const handleBackClick = () => {
@@ -246,6 +228,7 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
     else if (draftCaptainIdx === toIdx) setDraftCaptainIdx(fromIdx);
     setSelectedSlot(toIdx);
   };
+  swapTwoSlotsRef.current = swapTwoSlots;
 
   const assignCardToSlot = (slotIdx: number, cardId: string) => {
     setDraftLineup((prev) => {
@@ -326,7 +309,7 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
       const dropTarget = st.dragging ? findSlotAtPoint(e.clientX, e.clientY) : null;
       if (st.dragging) {
         if (dropTarget !== null && dropTarget !== st.slotIndex) {
-          swapTwoSlots(st.slotIndex, dropTarget);
+          swapTwoSlotsRef.current(st.slotIndex, dropTarget);
         }
       } else {
         setSelectedSlot(st.slotIndex);
@@ -345,7 +328,7 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
     };
-  });
+  }, []);
 
   const filteredReserves = useMemo(() => {
     const q = reserveSearch.trim().toLowerCase();
@@ -376,7 +359,7 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
     <div
       className={`relative flex w-full overflow-hidden rounded-2xl sm:rounded-3xl border border-blue-500/25 bg-[#02050D] text-slate-100 shadow-[0_28px_80px_rgba(0,0,0,0.8)] ${
         isMobileLandscape
-          ? 'h-[calc(100dvh-82px)] min-h-[300px] flex-row'
+          ? 'h-full flex-1 min-h-0 flex-row'
           : isMobilePortrait
             ? 'flex-col min-h-[78dvh]'
             : 'h-[78dvh] min-h-[610px] max-h-[760px] flex-row'
@@ -644,9 +627,9 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
           const isCaptain = draftCaptainIdx === idx;
           const isHoveredTarget = hoverSlot === idx && draggingFrom !== null && draggingFrom !== idx;
           const isBeingDragged = draggingFrom === idx;
-          const frame = RARITY_CARD_FRAME[card.rarity] ?? RARITY_CARD_FRAME.common;
           const fit = getPositionFit(card, slot.displayLabel, slot.group);
           const effectiveOvr = Math.max(60, card.ovr + (fit.status === 'out' ? -4 : 0));
+          const cardSize = isCompactSide ? 'compact' : isMobilePortrait ? 'portrait' : 'desktop';
 
           return (
             <div
@@ -672,92 +655,25 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
                 }
               }}
               aria-label={`${slot.displayLabel} ${card.name}, ${effectiveOvr} overall`}
-              className={`group touch-none-control absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing transition-transform duration-150 ${
-                isSelected ? 'z-30 scale-[1.06]' : 'z-20 hover:z-30 hover:scale-[1.05]'
+              className={`group touch-none-control absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing transition-transform duration-200 ease-out ${
+                isSelected ? 'z-30 scale-[1.08]' : 'z-20 hover:z-30 hover:scale-[1.06]'
               } ${isBeingDragged ? 'opacity-35 scale-95' : 'opacity-100'} ${
                 isHoveredTarget ? 'z-30 scale-110' : ''
               }`}
             >
-              {/* Premium eFootball Dream Team Card Tile */}
-              <div
-                className={`relative overflow-hidden rounded-lg bg-gradient-to-b from-[#232934] via-[#131822] to-[#0A0E14] shadow-[0_8px_18px_rgba(0,0,0,0.75)] ${
-                  isCompactSide
-                    ? 'h-[62px] w-[54px]'
-                    : isMobilePortrait
-                      ? 'h-[66px] w-[56px]'
-                      : 'h-[78px] w-[66px] sm:h-[88px] sm:w-[74px] lg:h-[96px] lg:w-[82px]'
-                } ${
-                  isHoveredTarget
-                    ? 'border-[2.5px] border-cyan-300 shadow-[0_0_22px_rgba(34,211,238,0.95)]'
-                    : isSelected
-                      ? 'border-[2.5px] sm:border-[3px] border-[#EF4444] shadow-[0_0_22px_rgba(239,68,68,0.9)]'
-                      : `border ${frame.edge}`
-                }`}
-              >
-                {/* Diagonal Foil Accent Stripe */}
-                <div
-                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${frame.foil}`}
-                  aria-hidden="true"
-                />
-                <div
-                  className="pointer-events-none absolute -right-2 top-0 h-5 w-10 rotate-45 bg-gradient-to-r from-amber-400/50 via-red-500/45 to-emerald-400/40 opacity-80"
-                  aria-hidden="true"
-                />
-
-                {/* Player Face Portrait (Right / Center Background) */}
-                <div className="pointer-events-none absolute right-0 top-1 bottom-3 w-[74%] overflow-hidden">
-                  <PlayerFaceThumbnail
-                    card={card}
-                    kitPrimary={homeKit.primaryColor}
-                    kitSecondary={homeKit.secondaryColor}
-                  />
-                </div>
-
-                {/* Top-Left: Slot Position + Overall Rating */}
-                <div className="pointer-events-none relative z-10 flex flex-col items-start pl-1 pt-0.5 leading-none">
-                  <span
-                    className={`font-display font-extrabold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-                      fit.status === 'out' ? 'text-amber-300' : 'text-white'
-                    } ${isCompactSide ? 'text-[10px]' : 'text-[11px] sm:text-xs'}`}
-                  >
-                    {slot.displayLabel}
-                  </span>
-                  <span
-                    className={`font-display font-extrabold drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${frame.ovr} ${
-                      isCompactSide
-                        ? 'text-base leading-[0.95]'
-                        : 'text-lg sm:text-xl lg:text-2xl leading-[0.92]'
-                    }`}
-                  >
-                    {effectiveOvr}
-                  </span>
-                </div>
-
-                {/* Bottom-Left: Club Crest + Captain Badge */}
-                <div className="pointer-events-none absolute bottom-3.5 left-1 z-10 flex items-center gap-0.5">
-                  <ClubCrest
-                    teamId={card.clubId}
-                    size={isCompactSide ? 13 : 16}
-                    className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                  />
-                  {isCaptain && (
-                    <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[2px] bg-white font-display text-[10px] font-black text-slate-950 shadow">
-                      C
-                    </span>
-                  )}
-                </div>
-
-                {/* Bottom Player Name Bar */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black via-black/90 to-black/50 px-1 py-[1px] text-center">
-                  <p
-                    className={`font-semibold tracking-tight text-white truncate leading-tight ${
-                      isCompactSide ? 'text-[8px]' : 'text-[9px] sm:text-[10px]'
-                    }`}
-                  >
-                    {getShortCardName(card.name)}
-                  </p>
-                </div>
-              </div>
+              <SquadPitchCard
+                card={card}
+                positionLabel={slot.displayLabel}
+                effectiveOvr={effectiveOvr}
+                outOfPosition={fit.status === 'out'}
+                isSelected={isSelected}
+                isHoveredTarget={isHoveredTarget}
+                isCaptain={isCaptain}
+                kitPrimary={homeKit.primaryColor}
+                kitSecondary={homeKit.secondaryColor}
+                size={cardSize}
+                showName
+              />
             </div>
           );
         })}
@@ -811,6 +727,28 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
               ATT {ratings.attack} · MID {ratings.midfield} · DEF {ratings.defense}
             </p>
           )}
+          <div className={isMobilePortrait ? 'mt-1.5 flex items-center gap-2' : 'mt-2 w-full space-y-1'}>
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase">
+              <span className="text-slate-300">Chemistry</span>
+              <span
+                className={`font-mono-tabular ${
+                  teamChemistry >= 88
+                    ? 'text-emerald-400'
+                    : teamChemistry >= 72
+                      ? 'text-cyan-300'
+                      : 'text-amber-300'
+                }`}
+              >
+                {teamChemistry}/100
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-200"
+                style={{ width: `${teamChemistry}%` }}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Team Playstyle */}
@@ -873,15 +811,19 @@ export const MyClubPanel: React.FC<MyClubPanelProps> = ({
       {/* FLOATING DRAG GHOST */}
       {draggingFrom !== null && dragPointer && draggedCard && (
         <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 opacity-90 scale-110"
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 opacity-95 scale-110"
           style={{ left: dragPointer.x, top: dragPointer.y }}
         >
-          <div className="rounded-lg border-2 border-cyan-300 bg-[#0D1420] px-2.5 py-1.5 text-center shadow-2xl">
-            <p className="font-display text-lg font-extrabold text-amber-300 leading-none">
-              {draggedCard.ovr}
-            </p>
-            <p className="text-[10px] font-bold text-white">{getShortCardName(draggedCard.name)}</p>
-          </div>
+          <SquadPitchCard
+            card={draggedCard}
+            positionLabel={slots[draggingFrom]?.displayLabel ?? draggedCard.displayPosition ?? draggedCard.role}
+            effectiveOvr={draggedCard.ovr}
+            isHoveredTarget
+            kitPrimary={homeKit.primaryColor}
+            kitSecondary={homeKit.secondaryColor}
+            size="compact"
+            showName
+          />
         </div>
       )}
 

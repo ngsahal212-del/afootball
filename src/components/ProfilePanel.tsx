@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, Check, Coins, History, Pencil, Trophy, User } from 'lucide-react';
+import { Award, Check, Coins, Copy, History, Pencil, ShieldCheck, Trophy, User } from 'lucide-react';
 import { ACHIEVEMENTS } from '../data/cards';
 import { UserProfile } from '../types/game';
 
@@ -14,6 +14,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
 }) => {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(profile.username);
+  const [copiedId, setCopiedId] = useState(false);
 
   const xpIntoLevel = profile.xp % 500;
   const xpPct = Math.round((xpIntoLevel / 500) * 100);
@@ -26,6 +27,16 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
       setDraftName(profile.username);
     }
     setEditing(false);
+  };
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(profile.playerId);
+    } catch {
+      // ignore clipboard errors
+    }
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
   };
 
   return (
@@ -82,10 +93,40 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
                 </div>
               )}
 
-              <div className="mt-1 flex items-center gap-3 text-xs font-mono-tabular text-slate-300">
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-slate-300">
                 <span className="font-bold text-emerald-400">Level {profile.level}</span>
                 <span className="text-slate-600">&middot;</span>
                 <span>{profile.xp.toLocaleString()} Total XP</span>
+                <span className="text-slate-600">&middot;</span>
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  className="inline-flex items-center gap-1 rounded bg-[#131B29] px-2 py-0.5 text-[11px] font-bold text-cyan-300 hover:bg-slate-800"
+                  title="Copy Club Player ID for account recovery"
+                >
+                  <span>ID: {profile.playerId}</span>
+                  {copiedId ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                </button>
+              </div>
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/25 bg-cyan-950/30 px-2 py-0.5 font-semibold text-cyan-200">
+                  <ShieldCheck className="h-3 w-3 text-cyan-400" />
+                  <span>
+                    Linked:{' '}
+                    {profile.authProvider === 'google'
+                      ? 'Google'
+                      : profile.authProvider === 'facebook'
+                        ? 'Facebook'
+                        : 'Guest Club'}
+                    {profile.linkedEmail ? ` (${profile.linkedEmail})` : ''}
+                  </span>
+                </span>
+                {profile.dob && (
+                  <span className="rounded-md bg-[#131B29] px-2 py-0.5 font-mono-tabular text-slate-300">
+                    DOB: {profile.dob}
+                  </span>
+                )}
               </div>
             </div>
           </div>

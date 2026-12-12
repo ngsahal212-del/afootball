@@ -122,7 +122,7 @@ export const FORMATIONS: Record<
       { role: 'GK', displayLabel: 'GK', group: 'GK', fx: 0, fz: 0.06 },
       { role: 'RB', displayLabel: 'RB', group: 'DEF', fx: 0.72, fz: 0.24 },
       { role: 'RCB', displayLabel: 'CB', group: 'DEF', fx: 0.26, fz: 0.19 },
-      { role: 'LCB', displayLabel: 'CB', group: 'DEF', fx: -0.26, fz: 0.19 },
+      { role: 'LCB', displayLabel: 'CB', group: 'DEF', fx: 0.26 * -1, fz: 0.19 },
       { role: 'LB', displayLabel: 'LB', group: 'DEF', fx: -0.72, fz: 0.24 },
       { role: 'RCM', displayLabel: 'DMF', group: 'MID', fx: 0.26, fz: 0.43 },
       { role: 'CM', displayLabel: 'DMF', group: 'MID', fx: -0.26, fz: 0.43 },
@@ -132,9 +132,26 @@ export const FORMATIONS: Record<
       { role: 'LW', displayLabel: 'LMF', group: 'FWD', fx: -0.64, fz: 0.67 },
     ],
   },
+  '3-5-2': {
+    label: '3-5-2 Wingback',
+    description: 'Three center-backs, dominant five-man midfield, and classic twin strikers.',
+    slots: [
+      { role: 'GK', displayLabel: 'GK', group: 'GK', fx: 0, fz: 0.06 },
+      { role: 'RB', displayLabel: 'CB', group: 'DEF', fx: 0.54, fz: 0.22 },
+      { role: 'RCB', displayLabel: 'CB', group: 'DEF', fx: 0, fz: 0.18 },
+      { role: 'LCB', displayLabel: 'CB', group: 'DEF', fx: -0.54, fz: 0.22 },
+      { role: 'RM', displayLabel: 'RMF', group: 'MID', fx: 0.74, fz: 0.50 },
+      { role: 'RCM', displayLabel: 'DMF', group: 'MID', fx: 0.26, fz: 0.42 },
+      { role: 'CM', displayLabel: 'DMF', group: 'MID', fx: -0.26, fz: 0.42 },
+      { role: 'LCM', displayLabel: 'AMF', group: 'MID', fx: 0, fz: 0.63 },
+      { role: 'LM', displayLabel: 'LMF', group: 'MID', fx: -0.74, fz: 0.50 },
+      { role: 'ST', displayLabel: 'CF', group: 'FWD', fx: 0.27, fz: 0.85 },
+      { role: 'LW', displayLabel: 'CF', group: 'FWD', fx: -0.27, fz: 0.85 },
+    ],
+  },
 };
 
-export const PLAYER_CARDS: PlayerCard[] = [
+export const CORE_PLAYER_CARDS: PlayerCard[] = [
   // 1–11: Starter Core Squad (11 unique players)
   { id: 'c_courtois', name: 'Thibaut Courtois', number: '1', clubId: 'real-madrid', clubName: 'Real Madrid', role: 'GK', displayPosition: 'GK', positionGroup: 'GK', ovr: 89, rarity: 'rare', pace: 56, shooting: 45, passing: 79, dribbling: 54, defending: 89, skinToneIndex: 0, hairColor: 0x2b1d14 },
   { id: 'c_carvajal', name: 'Dani Carvajal', number: '2', clubId: 'real-madrid', clubName: 'Real Madrid', role: 'RB', displayPosition: 'RB', positionGroup: 'DEF', ovr: 85, rarity: 'rare', pace: 83, shooting: 64, passing: 81, dribbling: 80, defending: 84, skinToneIndex: 0, hairColor: 0x241a14 },
@@ -514,6 +531,189 @@ export const PLAYER_CARDS: PlayerCard[] = [
   { id: 'c_lautaro', name: 'Lautaro Martínez', number: '10', clubId: 'barcelona', clubName: 'European Stars', role: 'ST', displayPosition: 'ST', positionGroup: 'FWD', ovr: 89, rarity: 'epic', specialSkill: 'Fox in the Box', pace: 86, shooting: 90, passing: 79, dribbling: 88, defending: 51, skinToneIndex: 0, hairColor: 0x1a1512 },
 ];
 
+const RARITY_TO_HOME_PACK: Record<CardRarity, PackTierId> = {
+  common: 'standard',
+  rare: 'rare',
+  epic: 'epic',
+  legendary: 'legendary',
+  iconic: 'iconic',
+  special: 'special',
+};
+
+const GEN_FIRST_NAMES = [
+  'Lucas', 'Mateo', 'Enzo', 'Hugo', 'Luka', 'Marco', 'Tariq', 'Nico', 'Gavi', 'Rafa',
+  'Noah', 'Sander', 'Mikkel', 'Dario', 'Koji', 'Emre', 'Victor', 'Diego', 'Ivan', 'Yanis',
+  'Tomas', 'Bruno', 'Stefan', 'Bastian', 'Sami', 'Moussa', 'Kilian', 'Jules', 'Carlos', 'Pedro',
+  'Felix', 'Jonas', 'David', 'Pablo', 'Samir', 'Karim', 'Rayan', 'Alex', 'Oscar', 'Matteo',
+  'Andrei', 'Nikola', 'Diogo', 'Goncalo', 'Elias', 'Robin', 'Timo', 'Julian', 'Henrik', 'Filip',
+];
+
+const GEN_LAST_NAMES = [
+  'Silva', 'Moreau', 'Costa', 'Kovacic', 'Rossi', 'Muller', 'Ndiaye', 'Vargas', 'Almeida', 'Lindqvist',
+  'Mendes', 'Gomez', 'Novak', 'Ricci', 'Bauer', 'Diallo', 'Pereira', 'Sorensen', 'Fernandez', 'Romano',
+  'Ramos', 'Tavares', 'Weber', 'Traore', 'Navas', 'Castillo', 'Barbosa', 'Petrovic', 'Conti', 'Hoffmann',
+  'Herrera', 'Machado', 'Bianchi', 'Fischer', 'Konate', 'Ortega', 'Cardoso', 'Horvat', 'Galli', 'Sato',
+  'Morales', 'Pinheiro', 'Marino', 'Schmidt', 'Sissoko', 'Ruiz', 'Baptista', 'Babic', 'Lombardi', 'Dembele',
+  'Vidal', 'Camara', 'Leclerc', 'Keller', 'Toure', 'Cabral', 'Brito', 'Kralj', 'Esposito', 'Ito',
+];
+
+const GEN_CLUB_POOL: { id: TeamId; name: string }[] = [
+  { id: 'real-madrid', name: 'Madrid Royals' },
+  { id: 'barcelona', name: 'Catalunya FC' },
+  { id: 'man-city', name: 'Manchester Sky' },
+  { id: 'arsenal', name: 'North London' },
+];
+
+const GEN_POSITIONS: {
+  role: PlayerRole;
+  displayPosition: string;
+  positionGroup: 'GK' | 'DEF' | 'MID' | 'FWD';
+}[] = [
+  { role: 'GK', displayPosition: 'GK', positionGroup: 'GK' },
+  { role: 'LCB', displayPosition: 'CB', positionGroup: 'DEF' },
+  { role: 'RCB', displayPosition: 'CB', positionGroup: 'DEF' },
+  { role: 'LB', displayPosition: 'LB', positionGroup: 'DEF' },
+  { role: 'RB', displayPosition: 'RB', positionGroup: 'DEF' },
+  { role: 'CM', displayPosition: 'DMF', positionGroup: 'MID' },
+  { role: 'LCM', displayPosition: 'CM', positionGroup: 'MID' },
+  { role: 'RCM', displayPosition: 'AMF', positionGroup: 'MID' },
+  { role: 'LW', displayPosition: 'LW', positionGroup: 'FWD' },
+  { role: 'RW', displayPosition: 'RW', positionGroup: 'FWD' },
+  { role: 'ST', displayPosition: 'CF', positionGroup: 'FWD' },
+  { role: 'ST', displayPosition: 'ST', positionGroup: 'FWD' },
+];
+
+const GEN_SKILLS: Record<'GK' | 'DEF' | 'MID' | 'FWD', string[]> = {
+  GK: ['Reflex Shot Stopper', '1v1 Sweeper', 'Penalty Specialist', 'Low Punt'],
+  DEF: ['Fortress Tackle', 'Aerial Fortress', 'Interceptor Pro', 'Sliding Tackle'],
+  MID: ['Visionary Pass', 'Through Passing', 'One-Touch Pass', 'Box-to-Box Engine'],
+  FWD: ['First-Time Shot', 'Acceleration Burst', 'Long-Range Curler', 'Clinical Finisher'],
+};
+
+const PACK_ORDER: PackTierId[] = ['standard', 'rare', 'epic', 'legendary', 'iconic', 'special'];
+
+function buildExclusivePackRosters(): Record<PackTierId, PlayerCard[]> {
+  const rosters: Record<PackTierId, PlayerCard[]> = {
+    standard: [],
+    rare: [],
+    epic: [],
+    legendary: [],
+    iconic: [],
+    special: [],
+  };
+  const usedNames = new Set<string>();
+
+  // 1. Place every handcrafted core card into its exact signature pack (0 overlap)
+  for (const core of CORE_PLAYER_CARDS) {
+    const homePack = RARITY_TO_HOME_PACK[core.rarity];
+    rosters[homePack].push({ ...core, packId: homePack });
+    usedNames.add(core.name.toLowerCase());
+  }
+
+  // 2. Deterministically populate each pack up to exactly 100 unique exclusive players
+  let nameCursor = 0;
+  for (let pIdx = 0; pIdx < PACK_ORDER.length; pIdx++) {
+    const packId = PACK_ORDER[pIdx];
+    const current = rosters[packId];
+    let slotSeq = 0;
+
+    while (current.length < 100) {
+      let fullName = '';
+      for (let attempt = 0; attempt < 3000; attempt++) {
+        const idx = nameCursor + attempt;
+        const fn = GEN_FIRST_NAMES[(idx * 7 + pIdx * 13) % GEN_FIRST_NAMES.length];
+        const ln = GEN_LAST_NAMES[(Math.floor(idx / GEN_FIRST_NAMES.length) * 11 + idx * 3 + pIdx * 17) % GEN_LAST_NAMES.length];
+        const candidate = `${fn} ${ln}`;
+        if (!usedNames.has(candidate.toLowerCase())) {
+          fullName = candidate;
+          nameCursor = idx + 1;
+          break;
+        }
+      }
+      if (!fullName) {
+        fullName = `Scout Player ${packId.toUpperCase()} ${slotSeq + 1}`;
+      }
+      usedNames.add(fullName.toLowerCase());
+
+      const pos = GEN_POSITIONS[(slotSeq + pIdx * 3) % GEN_POSITIONS.length];
+      const club = GEN_CLUB_POOL[(slotSeq + pIdx) % GEN_CLUB_POOL.length];
+
+      // Assign pack-appropriate rarity & OVR spread so every pack feels distinct & realistic
+      let rarity: CardRarity;
+      let ovr: number;
+      if (packId === 'standard') {
+        rarity = slotSeq % 12 === 0 ? 'rare' : 'common';
+        ovr = rarity === 'rare' ? 84 + (slotSeq % 3) : 76 + (slotSeq % 8);
+      } else if (packId === 'rare') {
+        rarity = slotSeq % 9 === 0 ? 'epic' : slotSeq % 3 === 0 ? 'common' : 'rare';
+        ovr = rarity === 'epic' ? 87 + (slotSeq % 2) : rarity === 'rare' ? 83 + (slotSeq % 4) : 79 + (slotSeq % 4);
+      } else if (packId === 'epic') {
+        rarity = slotSeq % 10 === 0 ? 'legendary' : slotSeq % 2 === 0 ? 'epic' : 'rare';
+        ovr = rarity === 'legendary' ? 91 + (slotSeq % 2) : rarity === 'epic' ? 86 + (slotSeq % 4) : 83 + (slotSeq % 3);
+      } else if (packId === 'legendary') {
+        rarity = slotSeq < 6 ? 'legendary' : slotSeq < 48 ? 'epic' : 'rare';
+        ovr = rarity === 'legendary' ? 91 + (slotSeq % 3) : rarity === 'epic' ? 87 + (slotSeq % 4) : 84 + (slotSeq % 3);
+      } else if (packId === 'iconic') {
+        rarity = slotSeq < 5 ? 'iconic' : slotSeq < 46 ? 'epic' : 'rare';
+        ovr = rarity === 'iconic' ? 93 + (slotSeq % 3) : rarity === 'epic' ? 88 + (slotSeq % 4) : 85 + (slotSeq % 3);
+      } else {
+        // special event pack
+        rarity = slotSeq < 6 ? 'special' : slotSeq < 50 ? 'epic' : 'rare';
+        ovr = rarity === 'special' ? 92 + (slotSeq % 3) : rarity === 'epic' ? 87 + (slotSeq % 4) : 84 + (slotSeq % 3);
+      }
+
+      const isGk = pos.positionGroup === 'GK';
+      const isDef = pos.positionGroup === 'DEF';
+      const isFwd = pos.positionGroup === 'FWD';
+      const num = String(((slotSeq * 3 + pIdx * 7) % 98) + 1);
+      const skillBank = GEN_SKILLS[pos.positionGroup];
+
+      current.push({
+        id: `pk_${packId}_${slotSeq + 1}`,
+        name: fullName,
+        number: num,
+        clubId: club.id,
+        clubName: club.name,
+        role: pos.role,
+        displayPosition: pos.displayPosition,
+        positionGroup: pos.positionGroup,
+        ovr,
+        rarity,
+        packId,
+        specialSkill: ovr >= 86 ? skillBank[(slotSeq + pIdx) % skillBank.length] : undefined,
+        pace: isGk ? 48 + (slotSeq % 14) : Math.min(97, Math.max(66, ovr - 4 + ((slotSeq * 5) % 12))),
+        shooting: isGk ? 38 + (slotSeq % 10) : isFwd ? Math.min(96, ovr + 1) : isDef ? 52 + (slotSeq % 18) : ovr - 6,
+        passing: isGk ? 72 + (slotSeq % 12) : Math.min(95, Math.max(68, ovr - 3 + (slotSeq % 7))),
+        dribbling: isGk ? 50 + (slotSeq % 12) : Math.min(96, Math.max(65, ovr - 2 + (slotSeq % 8))),
+        defending: isGk ? ovr : isDef ? Math.min(96, ovr + 1) : isFwd ? 38 + (slotSeq % 16) : 64 + (slotSeq % 18),
+        skinToneIndex: (slotSeq + pIdx) % 4,
+        hairColor: [0x141210, 0x241a14, 0x3b2819, 0x7c5c32, 0x111111][(slotSeq + pIdx) % 5],
+      });
+
+      slotSeq++;
+    }
+
+    rosters[packId].sort((a, b) => b.ovr - a.ovr);
+  }
+
+  return rosters;
+}
+
+export const PACK_EXCLUSIVE_ROSTERS: Record<PackTierId, PlayerCard[]> = buildExclusivePackRosters();
+
+export function getPackRoster(packId: PackTierId): PlayerCard[] {
+  return PACK_EXCLUSIVE_ROSTERS[packId] ?? PACK_EXCLUSIVE_ROSTERS.standard;
+}
+
+export const PLAYER_CARDS: PlayerCard[] = [
+  ...PACK_EXCLUSIVE_ROSTERS.legendary,
+  ...PACK_EXCLUSIVE_ROSTERS.iconic,
+  ...PACK_EXCLUSIVE_ROSTERS.special,
+  ...PACK_EXCLUSIVE_ROSTERS.epic,
+  ...PACK_EXCLUSIVE_ROSTERS.rare,
+  ...PACK_EXCLUSIVE_ROSTERS.standard,
+];
+
 export type PositionFilterCode =
   | 'ALL'
   | 'GK'
@@ -568,7 +768,7 @@ const BASE_CARD_MAP: Record<string, PlayerCard> = PLAYER_CARDS.reduce(
   {} as Record<string, PlayerCard>
 );
 
-// Backward-compatible lookup aliases for older saved profiles without adding duplicates to PLAYER_CARDS
+// Backward-compatible lookup aliases for older saved profiles without adding duplicates to rosters
 export const CARD_MAP: Record<string, PlayerCard> = {
   ...BASE_CARD_MAP,
   c_ronaldo_leg: BASE_CARD_MAP.c_ronaldo_107,
@@ -610,9 +810,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Standard Pack',
     cost: 300,
     cost10x: 2700,
-    description: '1 Squad Player · Higher chance of 81–85 OVR talent.',
+    description: '100 Exclusive Standard Roster · 76–87 OVR squad prospects.',
     cardCount: 1,
-    odds: { common: 0.68, rare: 0.25, epic: 0.06, legendary: 0.01, iconic: 0, special: 0 },
+    odds: { common: 0.72, rare: 0.24, epic: 0.04, legendary: 0, iconic: 0, special: 0 },
     accentHex: '#94A3B8',
   },
   {
@@ -620,9 +820,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Rare Pack',
     cost: 800,
     cost10x: 7200,
-    description: '1 Guaranteed Rare+ · Strong 85–89 OVR midfield & defense.',
+    description: '100 Exclusive Rare Roster · Strong 82–89 OVR midfield & defense.',
     cardCount: 1,
-    odds: { common: 0, rare: 0.72, epic: 0.22, legendary: 0.05, iconic: 0, special: 0.01 },
+    odds: { common: 0.20, rare: 0.66, epic: 0.14, legendary: 0, iconic: 0, special: 0 },
     accentHex: '#10B981',
   },
   {
@@ -630,9 +830,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Epic Pack',
     cost: 1800,
     cost10x: 16200,
-    description: '1 Guaranteed Epic+ · Top European starters & wingers.',
+    description: '100 Exclusive Epic Roster · Top 86–92 OVR European starters.',
     cardCount: 1,
-    odds: { common: 0, rare: 0, epic: 0.72, legendary: 0.22, iconic: 0.02, special: 0.04 },
+    odds: { common: 0, rare: 0.42, epic: 0.50, legendary: 0.08, iconic: 0, special: 0 },
     accentHex: '#A855F7',
   },
   {
@@ -640,9 +840,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Legendary Pack',
     cost: 100,
     cost10x: 900,
-    description: 'Ronaldo 107, Messi 106, Neymar Jr 106 & Mbappé 106 · Spin 100 or 900 Coins.',
+    description: '100 Exclusive Box · Rare 3% shot at 106–107 Ronaldo, Messi, Neymar & Mbappé.',
     cardCount: 1,
-    odds: { common: 0, rare: 0, epic: 0, legendary: 0.76, iconic: 0.12, special: 0.12 },
+    odds: { common: 0, rare: 0.46, epic: 0.42, legendary: 0.12, iconic: 0, special: 0 },
     accentHex: '#F59E0B',
   },
   {
@@ -650,9 +850,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Iconic Pack',
     cost: 4500,
     cost10x: 40500,
-    description: 'World Classics Focus · Pelé 102, Cruyff 101, Puskás 100 & Icons.',
+    description: '100 Exclusive Classics · Rare 3% shot at Pelé 102, Cruyff 101, Puskás 100 & Icons.',
     cardCount: 1,
-    odds: { common: 0, rare: 0, epic: 0, legendary: 0.18, iconic: 0.64, special: 0.18 },
+    odds: { common: 0, rare: 0.44, epic: 0.44, legendary: 0, iconic: 0.12, special: 0 },
     accentHex: '#22C55E',
   },
   {
@@ -660,9 +860,9 @@ export const PACK_TIERS: PackDefinition[] = [
     name: 'Special Event Pack',
     cost: 5500,
     cost10x: 49500,
-    description: 'Guaranteed 93–102 OVR Worldwide Special & World Classics Legends.',
+    description: '100 Exclusive Worldwide Stars · Rare 3.5% shot at 96–99 OVR Special Legends.',
     cardCount: 1,
-    odds: { common: 0, rare: 0, epic: 0, legendary: 0, iconic: 0.45, special: 0.55 },
+    odds: { common: 0, rare: 0.42, epic: 0.44, legendary: 0, iconic: 0, special: 0.14 },
     accentHex: '#EAB308',
   },
 ];
@@ -708,22 +908,33 @@ export function rollCardFromPack(
   forceFeatured = false,
   excludeIds?: Set<string>
 ): PlayerCard {
+  const roster = getPackRoster(packId);
   const onlyUnpicked = (list: PlayerCard[]) =>
     excludeIds && excludeIds.size > 0 ? list.filter((c) => !excludeIds.has(c.id)) : list;
 
-  if (packId === 'legendary') {
-    const featured = onlyUnpicked(
-      LEGENDARY_SHOWCASE_IDS.map((id) => CARD_MAP[id]).filter(Boolean)
-    );
-    if (featured.length > 0 && (forceFeatured || Math.random() < 0.52)) {
+  const pack = PACK_TIERS.find((p) => p.id === packId) ?? PACK_TIERS[0];
+  const showcaseIds =
+    packId === 'legendary'
+      ? LEGENDARY_SHOWCASE_IDS
+      : packId === 'iconic'
+        ? WORLD_CLASSICS_SHOWCASE_IDS
+        : packId === 'special'
+          ? WORLDWIDE_SPECIAL_SHOWCASE_IDS
+          : [];
+
+  // Realistic low top-star hit rate (~3% on single spin; slight boost only on 10x slot-1 guarantee)
+  const showcaseSet = new Set(showcaseIds);
+  const showcaseRate = forceFeatured ? 0.14 : 0.03;
+  if (showcaseIds.length > 0 && Math.random() < showcaseRate) {
+    const featured = onlyUnpicked(roster.filter((c) => showcaseSet.has(c.id)));
+    if (featured.length > 0) {
       return featured[Math.floor(Math.random() * featured.length)];
     }
   }
 
-  const pack = PACK_TIERS.find((p) => p.id === packId) ?? PACK_TIERS[0];
   const roll = Math.random();
   let accum = 0;
-  let chosenRarity: CardRarity = 'common';
+  let chosenRarity: CardRarity = 'rare';
   const entries = Object.entries(pack.odds) as [CardRarity, number][];
   for (const [rarity, prob] of entries) {
     accum += prob;
@@ -733,21 +944,30 @@ export function rollCardFromPack(
     }
   }
 
-  const allowedRarities = entries.filter(([, prob]) => prob > 0).map(([r]) => r);
-  const rarityPool = onlyUnpicked(PLAYER_CARDS.filter((c) => c.rarity === chosenRarity));
+  // When rolling inside top rarity tier without hitting the 3% showcase jackpot, prefer non-showcase top tier cards first
+  const rarityPool = onlyUnpicked(
+    roster.filter((c) => c.rarity === chosenRarity && !showcaseSet.has(c.id))
+  );
   if (rarityPool.length > 0) {
     return rarityPool[Math.floor(Math.random() * rarityPool.length)];
   }
 
-  const packEligiblePool = onlyUnpicked(
-    PLAYER_CARDS.filter((c) => allowedRarities.includes(c.rarity))
-  );
-  if (packEligiblePool.length > 0) {
-    return packEligiblePool[Math.floor(Math.random() * packEligiblePool.length)];
+  if (forceFeatured) {
+    const epicOrBetter = onlyUnpicked(
+      roster.filter((c) => c.rarity === 'epic' || c.rarity === 'legendary' || c.rarity === 'iconic' || c.rarity === 'special')
+    );
+    if (epicOrBetter.length > 0) {
+      return epicOrBetter[Math.floor(Math.random() * epicOrBetter.length)];
+    }
   }
 
-  const anyUnpicked = onlyUnpicked(PLAYER_CARDS);
-  const fallbackPool = anyUnpicked.length > 0 ? anyUnpicked : PLAYER_CARDS;
+  const anyRarityMatch = onlyUnpicked(roster.filter((c) => c.rarity === chosenRarity));
+  if (anyRarityMatch.length > 0) {
+    return anyRarityMatch[Math.floor(Math.random() * anyRarityMatch.length)];
+  }
+
+  const anyUnpicked = onlyUnpicked(roster);
+  const fallbackPool = anyUnpicked.length > 0 ? anyUnpicked : roster;
   return fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
 }
 
@@ -766,6 +986,7 @@ export function rollTenCardsFromPack(packId: PackTierId): PlayerCard[] {
 }
 
 export function getShowcaseCardsForPack(packId: PackTierId): PlayerCard[] {
+  const roster = getPackRoster(packId);
   if (packId === 'legendary') {
     return LEGENDARY_SHOWCASE_IDS.map((id) => CARD_MAP[id]).filter(Boolean);
   }
@@ -775,22 +996,10 @@ export function getShowcaseCardsForPack(packId: PackTierId): PlayerCard[] {
   if (packId === 'special') {
     return WORLDWIDE_SPECIAL_SHOWCASE_IDS.map((id) => CARD_MAP[id]).filter(Boolean);
   }
-  if (packId === 'epic') {
-    return ['c_debruyne', 'c_dias', 'c_lewandowski']
-      .map((id) => CARD_MAP[id])
-      .filter(Boolean);
-  }
-  if (packId === 'rare') {
-    return ['c_odegaard', 'c_ederson', 'c_foden']
-      .map((id) => CARD_MAP[id])
-      .filter(Boolean);
-  }
-  return ['c_nunomendes', 'c_tchouameni', 'c_martinelli']
-    .map((id) => CARD_MAP[id])
-    .filter(Boolean);
+  return [...roster].sort((a, b) => b.ovr - a.ovr).slice(0, 3);
 }
 
-// Always returns the best 3 featured players for any pack (all guaranteed to exist inside PLAYER_CARDS's 100 players)
+// Always returns the best 3 featured players for any pack (all guaranteed exclusive to getPackRoster(packId))
 export function getFeaturedThreeForPack(packId: PackTierId): PlayerCard[] {
   return getShowcaseCardsForPack(packId)
     .slice(0, 3)
@@ -798,12 +1007,8 @@ export function getFeaturedThreeForPack(packId: PackTierId): PlayerCard[] {
 }
 
 export function getPackBestPlayer(packId: PackTierId): PlayerCard {
-  const pack = PACK_TIERS.find((p) => p.id === packId) ?? PACK_TIERS[3];
-  const allowedRarities = (Object.entries(pack.odds) as [CardRarity, number][])
-    .filter(([, prob]) => prob > 0)
-    .map(([r]) => r);
-  const eligible = PLAYER_CARDS.filter((c) => allowedRarities.includes(c.rarity));
-  return [...eligible].sort((a, b) => b.ovr - a.ovr)[0] ?? PLAYER_CARDS[0];
+  const roster = getPackRoster(packId);
+  return [...roster].sort((a, b) => b.ovr - a.ovr)[0] ?? PLAYER_CARDS[0];
 }
 
 export function getCardSkillDisplay(card: PlayerCard): string {
@@ -826,69 +1031,11 @@ export function rollLegendsSpecialPack(
   guaranteedElite = false,
   excludeIds?: Set<string>
 ): PlayerCard {
-  const onlyUnpicked = (list: PlayerCard[]) =>
-    excludeIds && excludeIds.size > 0 ? list.filter((c) => !excludeIds.has(c.id)) : list;
-
-  const r = Math.random();
-  if (guaranteedElite || r < 0.45) {
-    const legends = onlyUnpicked(
-      LEGENDS_FEATURED_IDS.map((id) => CARD_MAP[id]).filter(Boolean)
-    );
-    if (legends.length > 0) {
-      return legends[Math.floor(Math.random() * legends.length)];
-    }
-  }
-  if (r < 0.70) {
-    const specials = onlyUnpicked(
-      PLAYER_CARDS.filter((c) => c.rarity === 'special' || c.rarity === 'iconic')
-    );
-    if (specials.length > 0) {
-      return specials[Math.floor(Math.random() * specials.length)];
-    }
-  }
-  if (r < 0.88) {
-    const legendaries = onlyUnpicked(PLAYER_CARDS.filter((c) => c.rarity === 'legendary'));
-    if (legendaries.length > 0) {
-      return legendaries[Math.floor(Math.random() * legendaries.length)];
-    }
-  }
-
-  const epics = onlyUnpicked(PLAYER_CARDS.filter((c) => c.rarity === 'epic'));
-  if (epics.length > 0) {
-    return epics[Math.floor(Math.random() * epics.length)];
-  }
-
-  const elitePool = onlyUnpicked(
-    PLAYER_CARDS.filter(
-      (c) =>
-        c.rarity === 'iconic' ||
-        c.rarity === 'special' ||
-        c.rarity === 'legendary' ||
-        c.rarity === 'epic'
-    )
-  );
-  if (elitePool.length > 0) {
-    return elitePool[Math.floor(Math.random() * elitePool.length)];
-  }
-
-  const fallback = onlyUnpicked(PLAYER_CARDS);
-  const pool = fallback.length > 0 ? fallback : PLAYER_CARDS;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return rollCardFromPack('legendary', guaranteedElite, excludeIds);
 }
 
 export function rollLegendsTenPack(): PlayerCard[] {
-  const pickedIds = new Set<string>();
-  const cards: PlayerCard[] = [];
-  // Slot 1 guaranteed Epic/Legend/Iconic star
-  const first = rollLegendsSpecialPack(true, pickedIds);
-  pickedIds.add(first.id);
-  cards.push(first);
-  for (let i = 1; i < 10; i++) {
-    const next = rollLegendsSpecialPack(false, pickedIds);
-    pickedIds.add(next.id);
-    cards.push(next);
-  }
-  return cards;
+  return rollTenCardsFromPack('legendary');
 }
 
 export const DAILY_MISSIONS: MissionDef[] = [

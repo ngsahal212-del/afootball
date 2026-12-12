@@ -842,6 +842,9 @@ export function updatePlayerAnimation(
     jumpTimer?: number;
     pullingTimer?: number;
     fallenTimer?: number;
+    skillTimer?: number;
+    isMatchUp?: boolean;
+    handshake?: boolean;
     injured?: boolean;
     arguing?: boolean;
     refCardShow?: 'none' | 'yellow' | 'red';
@@ -863,6 +866,9 @@ export function updatePlayerAnimation(
     jumpTimer = 0,
     pullingTimer = 0,
     fallenTimer = 0,
+    skillTimer = 0,
+    isMatchUp = false,
+    handshake = false,
     injured = false,
     arguing = false,
     refCardShow = 'none',
@@ -967,6 +973,42 @@ export function updatePlayerAnimation(
     return;
   }
 
+  // Skill Move (360 Roulette / Quick Stepover Spin)
+  if (skillTimer > 0) {
+    const progress = 1 - Math.min(1, skillTimer / 0.36);
+    rig.bodyGroup.position.y = THREE.MathUtils.lerp(rig.bodyGroup.position.y, 0.08 * Math.sin(progress * Math.PI), dampFactor);
+    rig.bodyGroup.rotation.x = 0.18;
+    rig.bodyGroup.rotation.y = progress * Math.PI * 2;
+    rig.bodyGroup.rotation.z = Math.sin(progress * Math.PI * 2) * 0.14;
+    rig.leftHip.rotation.x = Math.sin(progress * Math.PI * 4) * 0.65;
+    rig.rightHip.rotation.x = -Math.sin(progress * Math.PI * 4) * 0.65;
+    rig.leftKnee.rotation.x = 0.48;
+    rig.rightKnee.rotation.x = 0.48;
+    rig.leftShoulder.rotation.z = -0.68;
+    rig.rightShoulder.rotation.z = 0.68;
+    rig.leftElbow.rotation.x = -0.75;
+    rig.rightElbow.rotation.x = -0.75;
+    return;
+  }
+
+  // Full-Time Post-Match Handshake
+  if (handshake) {
+    const shake = Math.sin(elapsed * 8.5) * 0.14;
+    rig.bodyGroup.position.y = THREE.MathUtils.lerp(rig.bodyGroup.position.y, 0, dampFactor);
+    rig.bodyGroup.rotation.set(0.12, 0, 0);
+    rig.headGroup.rotation.x = Math.sin(elapsed * 2.5) * 0.08 + 0.08;
+    rig.rightShoulder.rotation.x = THREE.MathUtils.lerp(rig.rightShoulder.rotation.x, -0.88 + shake, dampFactor);
+    rig.rightShoulder.rotation.z = THREE.MathUtils.lerp(rig.rightShoulder.rotation.z, -0.1, dampFactor);
+    rig.rightElbow.rotation.x = THREE.MathUtils.lerp(rig.rightElbow.rotation.x, -0.45 + shake, dampFactor);
+    rig.leftShoulder.rotation.x = THREE.MathUtils.lerp(rig.leftShoulder.rotation.x, 0.08, dampFactor);
+    rig.leftShoulder.rotation.z = THREE.MathUtils.lerp(rig.leftShoulder.rotation.z, -0.14, dampFactor);
+    rig.leftHip.rotation.x = THREE.MathUtils.lerp(rig.leftHip.rotation.x, 0.05, dampFactor);
+    rig.rightHip.rotation.x = THREE.MathUtils.lerp(rig.rightHip.rotation.x, -0.05, dampFactor);
+    rig.leftKnee.rotation.x = THREE.MathUtils.lerp(rig.leftKnee.rotation.x, 0.06, dampFactor);
+    rig.rightKnee.rotation.x = THREE.MathUtils.lerp(rig.rightKnee.rotation.x, 0.06, dampFactor);
+    return;
+  }
+
   // Arguing with Referee
   if (arguing) {
     const gesture = Math.sin(elapsed * 9.5) * 0.48;
@@ -1035,26 +1077,26 @@ export function updatePlayerAnimation(
   // Locomotion (Biomechanically grounded Jog/Sprint + Elbow Swing + Hip Counter-Twist)
   const normalizedSpeed = Math.min(1, speed / 9.5);
   if (normalizedSpeed > 0.05) {
-    const strideFreq = injured ? 7.5 : isSprinting ? 14.8 : 10.6;
+    const strideFreq = injured ? 7.5 : isMatchUp ? 11.4 : isSprinting ? 14.8 : 10.6;
     const phase = elapsed * strideFreq;
-    const amp = (injured ? 0.44 : 0.74) * normalizedSpeed + (isSprinting ? 0.18 : 0);
+    const amp = (injured ? 0.44 : isMatchUp ? 0.56 : 0.74) * normalizedSpeed + (isSprinting ? 0.18 : 0);
 
     const leftLegAngle = Math.sin(phase) * amp;
     const rightLegAngle = Math.sin(phase + Math.PI) * amp;
 
     rig.leftHip.rotation.x = leftLegAngle;
     rig.rightHip.rotation.x = rightLegAngle;
-    rig.leftKnee.rotation.x = Math.max(0.05, -Math.cos(phase) * 0.92 * normalizedSpeed);
-    rig.rightKnee.rotation.x = Math.max(0.05, -Math.cos(phase + Math.PI) * 0.92 * normalizedSpeed);
+    rig.leftKnee.rotation.x = Math.max(isMatchUp ? 0.35 : 0.05, -Math.cos(phase) * 0.92 * normalizedSpeed);
+    rig.rightKnee.rotation.x = Math.max(isMatchUp ? 0.35 : 0.05, -Math.cos(phase + Math.PI) * 0.92 * normalizedSpeed);
 
     // Opposite athletic shoulder & bent-elbow arm drive
-    rig.leftShoulder.rotation.x = rightLegAngle * 0.78;
-    rig.rightShoulder.rotation.x = leftLegAngle * 0.78;
-    rig.leftShoulder.rotation.z = THREE.MathUtils.lerp(rig.leftShoulder.rotation.z, -0.15, dampFactor);
-    rig.rightShoulder.rotation.z = THREE.MathUtils.lerp(rig.rightShoulder.rotation.z, 0.15, dampFactor);
+    rig.leftShoulder.rotation.x = isMatchUp ? -0.35 : rightLegAngle * 0.78;
+    rig.rightShoulder.rotation.x = isMatchUp ? -0.35 : leftLegAngle * 0.78;
+    rig.leftShoulder.rotation.z = THREE.MathUtils.lerp(rig.leftShoulder.rotation.z, isMatchUp ? -0.58 : -0.15, dampFactor);
+    rig.rightShoulder.rotation.z = THREE.MathUtils.lerp(rig.rightShoulder.rotation.z, isMatchUp ? 0.58 : 0.15, dampFactor);
 
     // Realistic athlete elbow flexion (~75–105 deg bent upward when sprinting!)
-    const elbowBend = isSprinting ? -1.25 : -0.9;
+    const elbowBend = isMatchUp ? -0.65 : isSprinting ? -1.25 : -0.9;
     rig.leftElbow.rotation.x = THREE.MathUtils.lerp(
       rig.leftElbow.rotation.x,
       elbowBend - Math.max(0, -rightLegAngle) * 0.35,
@@ -1068,23 +1110,24 @@ export function updatePlayerAnimation(
 
     rig.bodyGroup.rotation.x = THREE.MathUtils.lerp(
       rig.bodyGroup.rotation.x,
-      0.13 * normalizedSpeed + (isSprinting ? 0.09 : 0),
+      (isMatchUp ? 0.24 : 0.13) * normalizedSpeed + (isSprinting ? 0.09 : 0),
       dampFactor
     );
     rig.bodyGroup.rotation.y = Math.sin(phase) * 0.065 * normalizedSpeed;
     rig.bodyGroup.rotation.z = injured ? Math.sin(phase) * 0.09 : 0;
-    rig.bodyGroup.position.y = Math.abs(Math.cos(phase)) * 0.065 * normalizedSpeed;
+    rig.bodyGroup.position.y = (isMatchUp ? -0.09 : 0) + Math.abs(Math.cos(phase)) * 0.065 * normalizedSpeed;
   } else {
-    // Athletic Idle / GK Ready Crouched Stance
+    // Athletic Idle / GK Ready / Match-Up Jockey Stance
     const breath = Math.sin(elapsed * 2.5) * 0.016;
+    const jockey = isMatchUp || rig.isGoalie;
     rig.bodyGroup.position.y = THREE.MathUtils.lerp(
       rig.bodyGroup.position.y,
-      injured ? -0.06 : rig.isGoalie ? -0.04 + breath : breath,
+      injured ? -0.06 : jockey ? -0.08 + breath : breath,
       dampFactor
     );
     rig.bodyGroup.rotation.x = THREE.MathUtils.lerp(
       rig.bodyGroup.rotation.x,
-      injured ? 0.18 : rig.isGoalie ? 0.14 : 0.03,
+      injured ? 0.18 : jockey ? 0.2 : 0.03,
       dampFactor
     );
     rig.bodyGroup.rotation.y = THREE.MathUtils.lerp(rig.bodyGroup.rotation.y, 0, dampFactor);
@@ -1092,42 +1135,42 @@ export function updatePlayerAnimation(
     rig.rightHip.rotation.x = THREE.MathUtils.lerp(rig.rightHip.rotation.x, -0.05, dampFactor);
     rig.leftKnee.rotation.x = THREE.MathUtils.lerp(
       rig.leftKnee.rotation.x,
-      injured ? 0.35 : rig.isGoalie ? 0.24 : 0.08,
+      injured ? 0.35 : jockey ? 0.32 : 0.08,
       dampFactor
     );
     rig.rightKnee.rotation.x = THREE.MathUtils.lerp(
       rig.rightKnee.rotation.x,
-      rig.isGoalie ? 0.24 : 0.08,
+      jockey ? 0.32 : 0.08,
       dampFactor
     );
     rig.leftShoulder.rotation.x = THREE.MathUtils.lerp(
       rig.leftShoulder.rotation.x,
-      rig.isGoalie ? -0.48 : 0.04,
+      jockey ? -0.48 : 0.04,
       dampFactor
     );
     rig.rightShoulder.rotation.x = THREE.MathUtils.lerp(
       rig.rightShoulder.rotation.x,
-      rig.isGoalie ? -0.48 : -0.04,
+      jockey ? -0.48 : -0.04,
       dampFactor
     );
     rig.leftShoulder.rotation.z = THREE.MathUtils.lerp(
       rig.leftShoulder.rotation.z,
-      rig.isGoalie ? -0.38 : -0.1,
+      isMatchUp ? -0.55 : rig.isGoalie ? -0.38 : -0.1,
       dampFactor
     );
     rig.rightShoulder.rotation.z = THREE.MathUtils.lerp(
       rig.rightShoulder.rotation.z,
-      rig.isGoalie ? 0.38 : 0.1,
+      isMatchUp ? 0.55 : rig.isGoalie ? 0.38 : 0.1,
       dampFactor
     );
     rig.leftElbow.rotation.x = THREE.MathUtils.lerp(
       rig.leftElbow.rotation.x,
-      rig.isGoalie ? -0.82 : -0.22,
+      jockey ? -0.82 : -0.22,
       dampFactor
     );
     rig.rightElbow.rotation.x = THREE.MathUtils.lerp(
       rig.rightElbow.rotation.x,
-      rig.isGoalie ? -0.82 : -0.22,
+      jockey ? -0.82 : -0.22,
       dampFactor
     );
   }
