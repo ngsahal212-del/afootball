@@ -1,0 +1,6 @@
+{
+  "name": "AFOOTBALL",
+  "description": "YOUR FOOTBALL. YOUR GAME. A modern 3D football game powered by Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
