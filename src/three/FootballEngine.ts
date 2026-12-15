@@ -142,7 +142,6 @@ export class FootballEngine {
   private awayTeam: TeamConfig;
   private homeMats: TeamMaterialSet;
   private awayMats: TeamMaterialSet;
-  private homeFormation: FormationId = '4-2-1-3';
   private difficulty: AIDifficulty = 'medium';
 
   private homeActors: ActorState[] = [];
@@ -161,7 +160,6 @@ export class FootballEngine {
   private isPvpMode = false;
   private isPracticePenalty = false;
   private pvpSide: 'home' | 'away' = 'home';
-  private pvpSnapshot: PvpMatchSnapshot | null = null;
   private cameraMode: CameraMode = 'broadcast';
 
   private input: InputState = {
@@ -223,7 +221,6 @@ export class FootballEngine {
     awayReds: 0,
   };
 
-  private graphicsQuality: GraphicsQuality = 'high';
   private weatherPreset: WeatherPreset = 'night';
   private goalReplayFrames: ReplayFrame[] = [];
   private goalScorerName: string | null = null;
@@ -623,7 +620,6 @@ export class FootballEngine {
 
   public applyCustomClubLineup(cards: PlayerCard[], formation: FormationId) {
     this.prePenaltyHome9 = null;
-    this.homeFormation = formation;
     const slots = FORMATIONS[formation].slots;
     for (let i = 0; i < 11; i++) {
       const card = cards[i];
@@ -683,7 +679,6 @@ export class FootballEngine {
   }
 
   public setLiveFormation(formation: FormationId) {
-    this.homeFormation = formation;
     const slots = FORMATIONS[formation].slots;
     for (let i = 0; i < 11; i++) {
       const slot = slots[i];
@@ -701,7 +696,6 @@ export class FootballEngine {
   }
 
   public setGraphicsQuality(quality: GraphicsQuality) {
-    this.graphicsQuality = quality;
     const dpr = window.devicePixelRatio || 1;
     const targetPr = this.isSoftwareGl
       ? 1
@@ -926,7 +920,6 @@ export class FootballEngine {
     this.tiebreakerState = null;
     this.tiebreakerKeeperChoice = null;
     this.isExtraTime = false;
-    this.pvpSnapshot = null;
     this.penaltyReticle.visible = false;
     this.refRig.root.visible = true;
     this.allActors.forEach((a) => {
@@ -1146,7 +1139,6 @@ export class FootballEngine {
 
   public applyPvpSnapshot(snapshot: PvpMatchSnapshot) {
     if (!this.isPvpMode) return;
-    this.pvpSnapshot = snapshot;
     this.matchElapsed = snapshot.elapsed;
     this.matchHalf = this.matchElapsed >= this.matchDurationRealSec / 2 ? 2 : 1;
     this.homeScore = snapshot.homeScore;
@@ -1365,7 +1357,6 @@ export class FootballEngine {
     this.tiebreakerState = null;
     this.tiebreakerKeeperChoice = null;
     this.isExtraTime = false;
-    this.pvpSnapshot = null;
     this.isChargingShot = false;
     this.goalBannerText = null;
     this.goalScorerName = null;

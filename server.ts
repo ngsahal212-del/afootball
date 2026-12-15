@@ -711,7 +711,7 @@ function updatePvpSupportAI(
   room: PvpRoom,
   side: 'home' | 'away',
   teamHasBall: boolean,
-  dt: number
+  _dt: number
 ) {
   const actors = side === 'home' ? room.home : room.away;
   const activeIdx = side === 'home' ? room.activeHomeIdx : room.activeAwayIdx;
@@ -1281,7 +1281,7 @@ async function bootstrap() {
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`AFOOTBALL server listening on http://localhost:${PORT}`);
+    console.log(`NX SPORTS server listening on http://localhost:${PORT}`);
   });
 }
 

@@ -15,9 +15,16 @@ export type MainSection =
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard';
 
-export type FormationId = '4-2-1-3' | '4-3-3' | '4-4-2' | '3-4-3' | '4-2-3-1' | '3-5-2';
+export type FormationId =
+  | '4-1-3-2'
+  | '4-2-1-3'
+  | '4-3-3'
+  | '4-4-2'
+  | '3-4-3'
+  | '4-2-3-1'
+  | '3-5-2';
 
-export type AuthProvider = 'google' | 'guest' | 'facebook';
+export type AuthProvider = 'nx' | 'google' | 'guest' | 'facebook';
 
 export type MatchDurationOption = 120 | 180 | 300;
 

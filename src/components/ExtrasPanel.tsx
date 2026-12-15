@@ -32,6 +32,7 @@ interface ExtrasPanelProps {
   onChangeWeatherPreset: (w: WeatherPreset) => void;
   onChangeMatchDuration?: (duration: MatchDurationOption) => void;
   onNavigateSection: (section: MainSection) => void;
+  onReplayStartup?: () => void;
 }
 
 export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
@@ -47,6 +48,7 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
   onChangeWeatherPreset,
   onChangeMatchDuration,
   onNavigateSection,
+  onReplayStartup,
 }) => {
   return (
     <div className="space-y-6">
@@ -207,6 +209,16 @@ export const ExtrasPanel: React.FC<ExtrasPanelProps> = ({
               <User className="h-4 w-4 text-cyan-300" />
               <span>Manager Profile &amp; Match History</span>
             </button>
+
+            {onReplayStartup && (
+              <button
+                type="button"
+                onClick={onReplayStartup}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0A1424] px-4 py-2.5 text-xs font-bold text-slate-300 hover:border-sky-400 hover:text-white"
+              >
+                <span>Replay NX SPORTS Intro / Switch Account</span>
+              </button>
+            )}
           </div>
 
           {/* CONTROLS GUIDE */}

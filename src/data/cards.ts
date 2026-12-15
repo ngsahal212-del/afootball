@@ -47,6 +47,23 @@ export const FORMATIONS: Record<
   FormationId,
   { label: string; description: string; slots: FormationSlotDef[] }
 > = {
+  '4-1-3-2': {
+    label: '4-1-3-2',
+    description: 'NX Classic Diamond · 1 DMF anchor, 3 AMF playmakers & twin CF strikers.',
+    slots: [
+      { role: 'GK', displayLabel: 'GK', group: 'GK', fx: 0, fz: 0.05 },
+      { role: 'RB', displayLabel: 'RB', group: 'DEF', fx: 0.72, fz: 0.25 },
+      { role: 'RCB', displayLabel: 'CB', group: 'DEF', fx: 0.26, fz: 0.19 },
+      { role: 'LCB', displayLabel: 'CB', group: 'DEF', fx: -0.26, fz: 0.19 },
+      { role: 'LB', displayLabel: 'LB', group: 'DEF', fx: -0.72, fz: 0.25 },
+      { role: 'CM', displayLabel: 'DMF', group: 'MID', fx: 0, fz: 0.40 },
+      { role: 'RCM', displayLabel: 'AMF', group: 'MID', fx: 0.48, fz: 0.54 },
+      { role: 'LCM', displayLabel: 'AMF', group: 'MID', fx: 0, fz: 0.67 },
+      { role: 'LM', displayLabel: 'AMF', group: 'MID', fx: -0.48, fz: 0.54 },
+      { role: 'ST', displayLabel: 'CF', group: 'FWD', fx: 0.24, fz: 0.86 },
+      { role: 'RW', displayLabel: 'CF', group: 'FWD', fx: -0.24, fz: 0.86 },
+    ],
+  },
   '4-2-1-3': {
     label: '4-2-1-3',
     description: 'Dream Team Meta · 2 DMF anchor, 1 AMF creator & LWF–SS–RWF front three.',

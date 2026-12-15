@@ -382,7 +382,7 @@ export function createJerseyTexture(team: TeamConfig, number = ''): THREE.Canvas
   ctx.fillText(team.shortName, size * 0.25, size * 0.44);
   ctx.font = '700 15px "Barlow Condensed", sans-serif';
   ctx.globalAlpha = 0.82;
-  ctx.fillText('AFOOTBALL PRO', size * 0.25, size * 0.495);
+  ctx.fillText('NX SPORTS PRO', size * 0.25, size * 0.495);
   ctx.globalAlpha = 1;
 
   if (number) {
@@ -472,7 +472,7 @@ export function createLedBoardTexture(accentColor: string, maxAnisotropy: number
   ctx.fillText('THE PITCH IS OURS', 34, height / 2);
 
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText('AFOOTBALL', 455, height / 2);
+  ctx.fillText('NX SPORTS', 455, height / 2);
 
   ctx.fillStyle = '#fde047';
   ctx.fillText('PRO STADIUM', 725, height / 2);

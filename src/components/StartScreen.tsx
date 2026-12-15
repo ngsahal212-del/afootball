@@ -3,11 +3,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
-  ClipboardCheck,
   Clock,
   Coins,
   Gem,
   Gift,
+  Mail,
+  Settings,
   Shield,
   Target,
   Trophy,
@@ -36,13 +37,13 @@ import {
 } from '../types/game';
 import { useLegendsCountdown } from '../utils/countdown';
 import { useViewportMode } from '../utils/viewport';
-import { AfootballLogoMark } from './AfootballLogoMark';
 import { DailyGameMenuPanel } from './DailyGamePanel';
 import { ExtrasPanel } from './ExtrasPanel';
 import { LEGENDS_COLLAGE_IMAGE, LegendsPackPage } from './LegendsPackPage';
 import { MatchMenuPanel } from './MatchMenuPanel';
 import { MissionsPanel } from './MissionsPanel';
 import { MyClubPanel, SquadSavePayload } from './MyClubPanel';
+import { NxLogoMark } from './NxLogoMark';
 import { PlayerCollectionPanel } from './PlayerCollectionPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { ShopPanel } from './ShopPanel';
@@ -113,6 +114,7 @@ interface StartScreenProps {
   onToggleMute: () => void;
   preferredMatchDuration?: MatchDurationOption;
   onChangeMatchDuration?: (duration: MatchDurationOption) => void;
+  onReplayStartup?: () => void;
 }
 
 const TOP_NAV_TABS: {
@@ -179,10 +181,12 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   onToggleMute,
   preferredMatchDuration = 180,
   onChangeMatchDuration,
+  onReplayStartup,
 }) => {
   const countdown = useLegendsCountdown();
   const { isMobileLandscape, isUltraCompactLandscape, isMobilePortrait } = useViewportMode();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [heroTab, setHeroTab] = useState<'featured' | 'starpass' | 'extratime' | 'activities'>('featured');
 
   const claimableMissionsCount = useMemo(() => {
     return DAILY_MISSIONS.filter((m) => {
@@ -291,25 +295,34 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     {
       id: 'match',
       title: 'MATCH',
-      subtitle: 'VS AI · PVP',
+      subtitle: 'Play · Leagues',
       gradient: 'from-[#0D9488] via-[#0EA5E9] to-[#0284C7]',
       glow: 'hover:shadow-[0_10px_28px_rgba(14,165,233,0.45)]',
       icon: Trophy,
       onClick: () => onOpenMatchMode('choose'),
     },
     {
-      id: 'my-team',
-      title: 'MY TEAM',
+      id: 'game-plan',
+      title: 'GAME PLAN',
       subtitle: `${myClubOvr} OVR · ${profile.formation}`,
-      gradient: 'from-[#E11D48] via-[#F43F5E] to-[#EC4899]',
-      glow: 'hover:shadow-[0_10px_28px_rgba(244,63,94,0.45)]',
+      gradient: 'from-[#16A34A] via-[#22C55E] to-[#65A30D]',
+      glow: 'hover:shadow-[0_10px_28px_rgba(34,197,94,0.45)]',
       icon: Shield,
       onClick: () => onSelectSection('club'),
     },
     {
+      id: 'my-team',
+      title: 'MY TEAM',
+      subtitle: 'Club & Badge',
+      gradient: 'from-[#E11D48] via-[#F43F5E] to-[#EC4899]',
+      glow: 'hover:shadow-[0_10px_28px_rgba(244,63,94,0.45)]',
+      icon: User,
+      onClick: () => onSelectSection('collection'),
+    },
+    {
       id: 'contracts',
-      title: 'CONTRACTS',
-      subtitle: 'Packs & Spin',
+      title: 'CONTRACT',
+      subtitle: 'Legend Draft',
       gradient: 'from-[#7C3AED] via-[#9333EA] to-[#C026D3]',
       glow: 'hover:shadow-[0_10px_28px_rgba(168,85,247,0.45)]',
       badge: profile.lastFreeSpinDate !== todayKey ? 'FREE' : undefined,
@@ -317,21 +330,11 @@ export const StartScreen: React.FC<StartScreenProps> = ({
       onClick: () => onSelectSection('spin'),
     },
     {
-      id: 'missions',
-      title: 'MISSIONS',
-      subtitle: 'Daily Rewards',
-      gradient: 'from-[#10B981] via-[#22C55E] to-[#84CC16]',
-      glow: 'hover:shadow-[0_10px_28px_rgba(34,197,94,0.45)]',
-      badge: claimableMissionsCount > 0 ? String(claimableMissionsCount) : undefined,
-      icon: ClipboardCheck,
-      onClick: () => onSelectSection('missions'),
-    },
-    {
       id: 'daily-game',
       title: 'DAILY GAME',
-      subtitle: 'Penalty AI',
-      gradient: 'from-[#2563EB] via-[#4F46E5] to-[#1D4ED8]',
-      glow: 'hover:shadow-[0_10px_28px_rgba(59,130,246,0.45)]',
+      subtitle: 'Extra Time',
+      gradient: 'from-[#D97706] via-[#F59E0B] to-[#EAB308]',
+      glow: 'hover:shadow-[0_10px_28px_rgba(245,158,11,0.45)]',
       badge:
         profile.dailyPenaltyDate !== todayKey || !profile.dailyPenaltyCompleted
           ? '!'
@@ -341,7 +344,6 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     },
   ];
 
-  const isLandscapeHome = isMobileLandscape && activeSection === 'home';
   const isZeroScrollMobileHome = (isMobileLandscape || isMobilePortrait) && activeSection === 'home';
   const containerWidthClass = isMobileLandscape
     ? 'w-full max-w-none px-3'
@@ -369,7 +371,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
         />
       </div>
 
-      {/* TOP BAR: LOGO, COINS, GEMS, NOTIFICATIONS, PROFILE */}
+      {/* TOP BAR: NX LOGO, COINS, GEMS, GP, PROFILE, MESSAGES, NOTIFICATIONS, SETTINGS */}
       <header
         className={`relative z-30 flex items-center justify-between gap-2 shrink-0 ${containerWidthClass} ${
           isMobileLandscape ? 'pt-1.5 pb-1' : 'pt-3 pb-2 sm:pt-3.5 sm:pb-2.5'
@@ -381,22 +383,22 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             onClick={() => onSelectSection('home')}
             className="flex items-center gap-1.5 sm:gap-2 shrink-0 group"
           >
-            <AfootballLogoMark size={isMobileLandscape ? 22 : 28} />
+            <NxLogoMark size={isMobileLandscape ? 24 : 30} variant="ringed" />
             <span
-              className={`font-display font-extrabold tracking-tight text-white whitespace-nowrap ${
+              className={`font-display font-black italic tracking-wide text-white whitespace-nowrap ${
                 isMobileLandscape ? 'text-lg sm:text-xl' : 'text-xl sm:text-3xl'
               }`}
             >
-              AFOOTBALL
+              NX SPORTS
             </span>
           </button>
 
-          {/* Coins & Gems Balances */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          {/* Coins, Gems & GP Balances */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => onSelectSection('shop')}
-              title="Open Club Shop"
+              title="Open Club Store & Exchange"
               className={`flex items-center gap-1 rounded-full border border-amber-400/35 bg-[#06101E]/85 font-mono-tabular font-extrabold text-white transition-colors hover:border-amber-300 ${
                 isMobileLandscape
                   ? 'px-2 py-0.5 text-[11px]'
@@ -416,7 +418,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             <button
               type="button"
               onClick={() => onSelectSection('legend-pack')}
-              title="Use Gems in Legends Special Pack & Shop"
+              title="Use Gems in Legend Draft & Shop"
               className={`flex items-center gap-1 rounded-full border border-cyan-400/35 bg-[#06101E]/85 font-mono-tabular font-extrabold text-white transition-colors hover:border-cyan-300 ${
                 isMobileLandscape
                   ? 'px-2 py-0.5 text-[11px]'
@@ -432,15 +434,70 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               </span>
               <span>{profile.gems.toLocaleString()}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectSection('club')}
+              title="Club GP Balance"
+              className={`hidden sm:flex items-center gap-1 rounded-full border border-sky-400/35 bg-[#06101E]/85 font-mono-tabular font-extrabold text-white transition-colors hover:border-sky-300 ${
+                isMobileLandscape
+                  ? 'px-2 py-0.5 text-[11px]'
+                  : 'px-2.5 py-1 text-xs sm:text-sm'
+              }`}
+            >
+              <span className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-sky-500 text-[10px] font-black text-white">
+                G
+              </span>
+              <span>{profile.gp.toLocaleString()}</span>
+            </button>
           </div>
         </div>
 
-        {/* Right Utility Icons: Notifications, Profile, Audio */}
-        <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Right Utility Icons: Profile (Level/XP), Messages, Notifications, Settings, Audio */}
+        <div className="relative flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setNotifOpen(false);
+              onSelectSection('profile');
+            }}
+            aria-label="Open Manager Profile"
+            className={`flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#071324]/85 font-bold text-white transition-colors hover:border-cyan-300 ${
+              isMobileLandscape ? 'h-7 px-2 text-[11px]' : 'h-8 sm:h-9 px-2 sm:px-3 text-xs'
+            }`}
+          >
+            <User className={isMobileLandscape ? 'h-3.5 w-3.5 text-cyan-300 shrink-0' : 'h-4 w-4 text-cyan-300 shrink-0'} />
+            <span className="hidden md:inline max-w-[92px] truncate">{profile.username}</span>
+            <span className="font-mono-tabular text-[10px] sm:text-[11px] text-teal-300">
+              Lv.{profile.level}
+            </span>
+            <span className="hidden lg:inline font-mono-tabular text-[10px] text-slate-400">
+              · {profile.xp % 500}/500 XP
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setNotifOpen((v) => !v)}
+            aria-label="Messages"
+            title="Messages & Inbox"
+            className={`relative hidden sm:flex items-center justify-center rounded-xl border border-white/15 bg-[#071324]/85 text-sky-200 transition-colors hover:border-cyan-300 hover:text-white ${
+              isMobileLandscape ? 'h-7 w-7' : 'h-8 w-8 sm:h-9 sm:w-9'
+            }`}
+          >
+            <Mail className={isMobileLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono-tabular text-[10px] font-extrabold text-white shadow">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
             aria-label="Notifications"
+            title="Notifications"
             className={`relative flex items-center justify-center rounded-xl border border-white/15 bg-[#071324]/85 text-cyan-200 transition-colors hover:border-cyan-300 hover:text-white ${
               isMobileLandscape ? 'h-7 w-7' : 'h-8 w-8 sm:h-9 sm:w-9'
             }`}
@@ -457,18 +514,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             type="button"
             onClick={() => {
               setNotifOpen(false);
-              onSelectSection('profile');
+              onSelectSection('extras');
             }}
-            aria-label="Open Manager Profile"
-            className={`flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#071324]/85 font-bold text-white transition-colors hover:border-cyan-300 ${
-              isMobileLandscape ? 'h-7 px-2 text-[11px]' : 'h-8 sm:h-9 px-2 sm:px-3 text-xs'
+            aria-label="Settings"
+            title="Game Settings"
+            className={`flex items-center justify-center rounded-xl border border-white/15 bg-[#071324]/85 text-slate-200 transition-colors hover:border-cyan-300 hover:text-white ${
+              isMobileLandscape ? 'h-7 w-7' : 'h-8 w-8 sm:h-9 sm:w-9'
             }`}
           >
-            <User className={isMobileLandscape ? 'h-3.5 w-3.5 text-cyan-300 shrink-0' : 'h-4 w-4 text-cyan-300 shrink-0'} />
-            <span className="hidden md:inline max-w-[96px] truncate">{profile.username}</span>
-            <span className="font-mono-tabular text-[10px] sm:text-[11px] text-teal-300">
-              Lv.{profile.level}
-            </span>
+            <Settings className={isMobileLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
           </button>
 
           <button
@@ -622,13 +676,35 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 : 'gap-4 sm:gap-5'
             }`}
           >
-            {/* CENTER FEATURED EVENT BANNER */}
+            {/* CENTER FEATURED EVENT BANNER (FEATURED / STAR PASS / EXTRA TIME / ACTIVITIES) */}
             <section
-              onClick={() => onSelectSection('legend-pack')}
+              onClick={() =>
+                onSelectSection(
+                  heroTab === 'featured'
+                    ? 'legend-pack'
+                    : heroTab === 'starpass'
+                      ? 'missions'
+                      : heroTab === 'extratime'
+                        ? 'daily'
+                        : 'collection'
+                )
+              }
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && onSelectSection('legend-pack')}
-              aria-label="Open Legends Special Pack details"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  onSelectSection(
+                    heroTab === 'featured'
+                      ? 'legend-pack'
+                      : heroTab === 'starpass'
+                        ? 'missions'
+                        : heroTab === 'extratime'
+                          ? 'daily'
+                          : 'collection'
+                  );
+                }
+              }}
+              aria-label="Open Featured NX SPORTS Highlight"
               className={`group relative cursor-pointer overflow-hidden border border-cyan-400/40 bg-[#040B18] shadow-[0_20px_55px_rgba(0,0,0,0.65)] transition-all duration-300 hover:border-cyan-300/80 hover:shadow-[0_24px_70px_rgba(6,182,212,0.28)] ${
                 isZeroScrollMobileHome
                   ? 'flex-1 min-h-0 rounded-2xl flex items-center'
@@ -651,7 +727,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
                 {/* Contrast scrim */}
                 <div
-                  className="absolute inset-0 bg-gradient-to-r from-[#020816]/95 via-[#041129]/72 to-[#041129]/15"
+                  className="absolute inset-0 bg-gradient-to-r from-[#020816]/95 via-[#041129]/76 to-[#041129]/15"
                   aria-hidden="true"
                 />
                 <div
@@ -667,17 +743,55 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 <div
                   className={`relative z-10 flex w-full flex-col justify-center ${
                     isMobileLandscape
-                      ? 'px-4 py-2 max-w-[66%]'
-                      : 'p-5 sm:p-8 lg:p-10 lg:max-w-xl'
+                      ? 'px-4 py-2 max-w-[70%]'
+                      : 'p-5 sm:p-8 lg:p-10 lg:max-w-2xl'
                   }`}
                 >
+                  {/* NX SPORTS Left Quick Tabs: FEATURED | STAR PASS | EXTRA TIME | ACTIVITIES */}
+                  <div
+                    className={`flex flex-wrap items-center gap-1.5 ${
+                      isMobileLandscape ? 'mb-1.5' : 'mb-3'
+                    }`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {(
+                      [
+                        { id: 'featured', label: 'FEATURED' },
+                        { id: 'starpass', label: 'STAR PASS' },
+                        { id: 'extratime', label: 'EXTRA TIME' },
+                        { id: 'activities', label: 'ACTIVITIES' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setHeroTab(item.id)}
+                        className={`rounded-md font-extrabold tracking-wider uppercase transition-colors whitespace-nowrap ${
+                          isMobileLandscape ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[10px]'
+                        } ${
+                          heroTab === item.id
+                            ? 'bg-cyan-400 text-slate-950 shadow'
+                            : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
                   <div className={isMobileLandscape ? 'space-y-0.5' : 'space-y-2'}>
                     <p
                       className={`font-mono-tabular font-bold tracking-[0.26em] text-cyan-300 uppercase ${
                         isMobileLandscape ? 'text-[9px]' : 'text-[10px] sm:text-xs'
                       }`}
                     >
-                      Featured Event Pack
+                      {heroTab === 'featured'
+                        ? 'Featured · Legend Draft'
+                        : heroTab === 'starpass'
+                          ? 'Star Pass · Daily Quests'
+                          : heroTab === 'extratime'
+                            ? 'Extra Time · Daily Shootout'
+                            : 'Club Activities · Squad Badges'}
                     </p>
 
                     <h1
@@ -689,7 +803,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                             : 'text-3xl sm:text-5xl lg:text-6xl'
                       }`}
                     >
-                      LEGENDS SPECIAL PACK
+                      {heroTab === 'featured'
+                        ? 'LEGENDS SPECIAL PACK'
+                        : heroTab === 'starpass'
+                          ? 'NX STAR PASS REWARDS'
+                          : heroTab === 'extratime'
+                            ? 'DAILY PENALTY ARENA'
+                            : 'CLUB COLLECTION & BADGES'}
                     </h1>
 
                     {!isUltraCompactLandscape && (
@@ -698,7 +818,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                           isMobileLandscape ? 'text-xs' : 'text-sm sm:text-xl'
                         }`}
                       >
-                        UNLOCK FOOTBALL LEGENDS.
+                        {heroTab === 'featured'
+                          ? 'UNLOCK FOOTBALL LEGENDS.'
+                          : heroTab === 'starpass'
+                            ? 'COMPLETE QUESTS FOR COINS & GEMS.'
+                            : heroTab === 'extratime'
+                              ? 'BEAT THE KEEPER & CLIMB RANKINGS.'
+                              : `${profile.collectionIds.length} SIGNED PLAYERS IN YOUR CLUB.`}
                       </p>
                     )}
 
@@ -721,7 +847,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectSection('legend-pack');
+                        onSelectSection(
+                          heroTab === 'featured'
+                            ? 'legend-pack'
+                            : heroTab === 'starpass'
+                              ? 'missions'
+                              : heroTab === 'extratime'
+                                ? 'daily'
+                                : 'collection'
+                        );
                       }}
                       className={`inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 font-extrabold tracking-wider text-slate-950 uppercase shadow-[0_0_24px_rgba(34,211,238,0.5)] transition-all hover:scale-[1.03] hover:brightness-110 ${
                         isMobileLandscape
@@ -729,7 +863,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                           : 'min-h-[42px] sm:min-h-[46px] px-5 sm:px-6 py-2 text-xs sm:text-sm'
                       }`}
                     >
-                      <span>OPEN PACK</span>
+                      <span>GO NOW</span>
                       <ArrowRight className={isMobileLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
                     </button>
 
@@ -845,6 +979,47 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   );
                 })}
               </div>
+
+              {/* Compact Quick Nav Footer Strip (Desktop / Tablet): QUEST, LEAGUES, BADGE, EXCHANGE, STORE */}
+              {!isMobileLandscape && !isMobilePortrait && (
+                <div className="mt-2.5 flex items-center justify-center gap-5 border-t border-white/10 pt-2 text-[11px] font-extrabold tracking-wider text-slate-300 uppercase">
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('missions')}
+                    className="hover:text-cyan-300 transition-colors"
+                  >
+                    Quest
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMatchMode('pvp')}
+                    className="hover:text-cyan-300 transition-colors"
+                  >
+                    Leagues
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('collection')}
+                    className="hover:text-cyan-300 transition-colors"
+                  >
+                    Badge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('shop')}
+                    className="hover:text-cyan-300 transition-colors"
+                  >
+                    Exchange
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('shop')}
+                    className="hover:text-cyan-300 transition-colors"
+                  >
+                    Store
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -948,6 +1123,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             onChangeWeatherPreset={onChangeWeatherPreset}
             onChangeMatchDuration={onChangeMatchDuration}
             onNavigateSection={onSelectSection}
+            onReplayStartup={onReplayStartup}
           />
         )}
 

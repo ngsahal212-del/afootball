@@ -38,7 +38,7 @@ export class PvpSocketClient {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       return Promise.resolve(this.ws);
     }
-    this.callbacks.onStatusChange('connecting', 'Connecting to AFOOTBALL server...');
+    this.callbacks.onStatusChange('connecting', 'Connecting to NX SPORTS server...');
     return new Promise((resolve, reject) => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/ws`;

@@ -2,23 +2,41 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Award, Crosshair, LogOut, Play, RotateCcw, Target, Trophy, Users } from 'lucide-react';
 import { CARD_MAP } from '../data/cards';
 import { fetchDailyLeaderboard } from '../services/pvpClient';
-import { DailyLeaderboardEntry, PenaltyHudState, PlayerCard } from '../types/game';
+import {
+  DailyLeaderboardEntry,
+  DailyRewardStatus,
+  PenaltyHudState,
+  PlayerCard,
+} from '../types/game';
 import { useViewportMode } from '../utils/viewport';
+import { DailyRewardTrack } from './DailyRewardTrack';
 
 interface DailyGameMenuPanelProps {
   todayKey: string;
   dailyCompleted: boolean;
   dailyBestScore: number;
+  dailyStatus: DailyRewardStatus;
+  claimingReward: boolean;
+  claimMessage?: string | null;
+  claimError?: string | null;
   collectionIds?: string[];
   onStartPenalty: (takerCardId?: string, gkCardId?: string) => void;
+  onClaimReward: () => void;
+  onOpenInventory: () => void;
 }
 
 export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
   todayKey,
   dailyCompleted,
   dailyBestScore,
+  dailyStatus,
+  claimingReward,
+  claimMessage,
+  claimError,
   collectionIds = [],
   onStartPenalty,
+  onClaimReward,
+  onOpenInventory,
 }) => {
   const [leaderboard, setLeaderboard] = useState<DailyLeaderboardEntry[]>([]);
   const ownedCards: PlayerCard[] = React.useMemo(() => {
@@ -62,12 +80,26 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
           Daily Reset · {todayKey} UTC
         </p>
         <h1 className="mt-1 font-display text-4xl font-extrabold text-white">
-          DAILY PENALTY SHOOTOUT
+          NX DAILY PENALTY CHALLENGE
         </h1>
         <p className="mt-1 text-sm text-slate-300">
-          Step up to the 3D penalty spot for 5 shots against the AI goalkeeper. Earn daily coins, XP, and top the daily leaderboard.
+          Step up to the 3D penalty spot, aim Left, Center, or Right against the AI goalkeeper, and
+          unlock your next Daily Reward Circle across the 30-day track.
         </p>
       </div>
+
+      {/* 30-CIRCLE HORIZONTAL DAILY REWARD TRACK */}
+      <DailyRewardTrack
+        status={dailyStatus}
+        claiming={claimingReward}
+        claimMessage={claimMessage}
+        claimError={claimError}
+        onClaimReward={onClaimReward}
+        onOpenPenaltyChallenge={() =>
+          onStartPenalty(resolvedTakerId || undefined, resolvedGkId || undefined)
+        }
+        onOpenInventory={onOpenInventory}
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Challenge Card */}
@@ -79,20 +111,24 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
                   <Target className="h-6 w-6" />
                 </div>
                 <div>
-                  <h2 className="font-display text-2xl font-bold text-white">5-Kick Spot Challenge</h2>
+                  <h2 className="font-display text-2xl font-bold text-white">
+                    5-Kick Spot Shootout
+                  </h2>
                   <p className="text-xs text-slate-400">
-                    {dailyCompleted ? 'Daily bonus claimed · Replay to beat your high score' : 'Daily bonus reward available now'}
+                    {dailyStatus.challengeCompletedToday
+                      ? 'Today’s Circle unlocked! Replay anytime to climb the leaderboard'
+                      : 'Complete 5 shots to unlock today’s Daily Reward Circle'}
                   </p>
                 </div>
               </div>
               <span
                 className={`rounded-md px-2.5 py-1 text-xs font-bold uppercase ${
-                  dailyCompleted
-                    ? 'bg-slate-800 text-slate-300'
-                    : 'bg-emerald-500/20 text-emerald-300'
+                  dailyStatus.challengeCompletedToday
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/20 text-amber-300'
                 }`}
               >
-                {dailyCompleted ? 'Claimed' : 'Bonus Ready'}
+                {dailyStatus.challengeCompletedToday ? 'Unlocked' : 'Play Today'}
               </span>
             </div>
 
@@ -104,15 +140,15 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
                 </p>
               </div>
               <div className="rounded-lg bg-[#131B29] p-3">
-                <p className="text-[11px] text-slate-400">Goal Reward</p>
-                <p className="font-mono-tabular text-xl font-extrabold text-emerald-400">
-                  +120 Coins
+                <p className="text-[11px] text-slate-400">Active Circle</p>
+                <p className="font-mono-tabular text-xl font-extrabold text-cyan-300">
+                  #{dailyStatus.currentCircle} / 30
                 </p>
               </div>
               <div className="rounded-lg bg-[#131B29] p-3">
-                <p className="text-[11px] text-slate-400">Daily Bonus</p>
-                <p className="font-mono-tabular text-xl font-extrabold text-white">
-                  +300 Coins
+                <p className="text-[11px] text-slate-400">Coin Circle</p>
+                <p className="font-mono-tabular text-xl font-extrabold text-amber-300">
+                  5 Coins
                 </p>
               </div>
             </div>
@@ -168,7 +204,11 @@ export const DailyGameMenuPanel: React.FC<DailyGameMenuPanelProps> = ({
             className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-base font-extrabold text-slate-950 hover:bg-emerald-400"
           >
             <Play className="h-5 w-5 fill-current" />
-            <span>{dailyCompleted ? 'Play Penalty Practice' : 'Start Daily Challenge'}</span>
+            <span>
+              {dailyCompleted || dailyStatus.challengeCompletedToday
+                ? 'Replay Penalty Shootout'
+                : 'Start NX Daily Penalty Challenge'}
+            </span>
           </button>
         </div>
 
@@ -265,9 +305,12 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
     );
   };
 
+  const quickDir =
+    state.aimX < -0.25 ? 'left' : state.aimX > 0.25 ? 'right' : 'center';
+
   return (
     <>
-      {/* TOP BAR: Score, 5-kick dots, Exit */}
+      {/* TOP BAR: Scoreboard, 5-kick dots, Exit */}
       <div
         className={`fixed inset-x-0 z-30 mx-auto flex max-w-4xl items-center justify-between gap-2 ${
           isMobileLandscape ? 'top-2 px-3' : 'top-3 px-4'
@@ -280,15 +323,15 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
         >
           <div>
             <p className="text-[9px] font-bold tracking-wider text-emerald-400 uppercase">
-              {isPractice ? 'Practice Penalty Mode' : 'Daily Penalty Shootout'}
+              {isPractice ? 'Practice Penalty Mode' : 'NX Daily Penalty Challenge'}
             </p>
             <p
               className={`font-display font-extrabold text-white ${
                 isUltraCompactLandscape ? 'text-sm' : isMobileLandscape ? 'text-base' : 'text-lg'
               }`}
             >
-              {isPractice ? `Round Kick ${state.round}` : `Kick ${state.round}/5`} · {state.goals} Goals ·{' '}
-              <span className="text-amber-400">{state.points} pts</span>
+              {isPractice ? `Round Kick ${state.round}` : `Kick ${state.round}/5`} · {state.goals}{' '}
+              Goals · <span className="text-amber-400">{state.points} pts</span>
             </p>
           </div>
           <div className="hidden sm:flex items-center gap-1.5 border-l border-white/10 pl-3">
@@ -338,20 +381,20 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
         </div>
       </div>
 
-      {/* BOTTOM AIM & POWER CONTROLS (Keep center pitch/goal open!) */}
+      {/* BOTTOM AIM, LEFT/CENTER/RIGHT & POWER CONTROLS */}
       {!state.finished && (
         <div
           className={`fixed left-1/2 z-30 flex -translate-x-1/2 items-center justify-between rounded-2xl border border-white/15 bg-[#0B1018]/92 shadow-2xl ${
             isMobileLandscape
-              ? 'bottom-2 w-[94%] max-w-md flex-nowrap gap-3 p-2.5'
-              : 'bottom-4 w-[92%] max-w-xl flex-wrap gap-4 p-4'
+              ? 'bottom-2 w-[96%] max-w-lg flex-nowrap gap-3 p-2.5'
+              : 'bottom-4 w-[94%] max-w-2xl flex-wrap gap-4 p-4'
           }`}
         >
           {/* Interactive Goal Mouth Target Pad */}
           <div className="space-y-1">
             <p className="flex items-center gap-1 text-[10px] font-semibold text-slate-300">
               <Crosshair className="h-3 w-3 text-amber-400" />
-              <span>{isMobileLandscape ? 'Goal Target' : 'Goal Target (Click/Drag or WASD)'}</span>
+              <span>{isMobileLandscape ? 'Goal Target' : 'Goal Target (Click/Drag or Left/Center/Right)'}</span>
             </p>
             <div
               ref={padRef}
@@ -382,8 +425,33 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
             </div>
           </div>
 
-          {/* Power Slider + Shoot Button */}
-          <div className={`flex flex-1 flex-col ${isMobileLandscape ? 'gap-1.5 min-w-[140px]' : 'gap-2.5 min-w-[180px]'}`}>
+          {/* Left / Center / Right + Power + Shoot */}
+          <div className={`flex flex-1 flex-col ${isMobileLandscape ? 'gap-1.5 min-w-[160px]' : 'gap-2.5 min-w-[200px]'}`}>
+            {/* Explicit Left / Center / Right Quick Direction Selector */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'left', label: 'LEFT', x: -0.78, y: 0.65 },
+                  { id: 'center', label: 'CENTER', x: 0, y: 0.52 },
+                  { id: 'right', label: 'RIGHT', x: 0.78, y: 0.65 },
+                ] as const
+              ).map((dir) => (
+                <button
+                  key={dir.id}
+                  type="button"
+                  disabled={!state.isAiming}
+                  onClick={() => onAimChange(dir.x, dir.y, state.power)}
+                  className={`rounded-lg py-1.5 text-[10px] font-black tracking-wider uppercase transition-colors disabled:opacity-50 ${
+                    quickDir === dir.id
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'bg-[#132238] text-slate-200 hover:bg-[#1B2F4D]'
+                  }`}
+                >
+                  {dir.label}
+                </button>
+              ))}
+            </div>
+
             <div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-300 font-semibold">Shot Power</span>
@@ -409,7 +477,7 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
               disabled={!state.isAiming}
               onClick={onShoot}
               className={`w-full rounded-xl bg-emerald-500 font-extrabold text-slate-950 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 ${
-                isMobileLandscape ? 'min-h-[36px] px-3 py-1.5 text-xs' : 'min-h-[44px] px-5 py-2.5 text-sm'
+                isMobileLandscape ? 'min-h-[34px] px-3 py-1 text-xs' : 'min-h-[42px] px-5 py-2 text-sm'
               }`}
             >
               {state.isAiming ? 'SHOOT PENALTY (SPACE)' : 'Shot In Progress...'}
@@ -432,6 +500,11 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
                 <strong className="text-emerald-400">+{lastEarnedCoins} Coins</strong> &amp;{' '}
                 <strong className="text-white">+{lastEarnedXp} XP</strong>
               </p>
+              {!isPractice && (
+                <p className="mt-1.5 text-xs font-bold text-cyan-300">
+                  Daily Reward Circle Unlocked! Return to Daily Hub to claim your circle reward.
+                </p>
+              )}
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#131B29] p-4">
@@ -462,14 +535,14 @@ export const DailyPenaltyOverlay: React.FC<DailyPenaltyOverlayProps> = ({
                 className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-extrabold text-slate-950 hover:bg-emerald-400"
               >
                 <RotateCcw className="h-4 w-4" />
-                <span>Play Again</span>
+                <span>Replay Shootout</span>
               </button>
               <button
                 type="button"
                 onClick={onExit}
                 className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-white/15 bg-[#161F30] px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
               >
-                Back to Daily Hub
+                Claim Circle Reward
               </button>
             </div>
           </div>

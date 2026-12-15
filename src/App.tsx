@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
+import { AgeVerificationScreen } from './components/AgeVerificationScreen';
 import { DailyPenaltyOverlay } from './components/DailyGamePanel';
-import { FirstTimeSetupScreen } from './components/FirstTimeSetupScreen';
-import { LoadingScreen } from './components/LoadingScreen';
+import { LoadingScreen, NX_LOADING_HERO_IMAGE } from './components/LoadingScreen';
+import { LoginScreen } from './components/LoginScreen';
 import { MatchHud } from './components/MatchHud';
 import { MobileControls } from './components/MobileControls';
 import { SquadSavePayload } from './components/MyClubPanel';
+import { NxIntroScreen } from './components/NxIntroScreen';
 import { HOME_BG_IMAGE, StartScreen } from './components/StartScreen';
 import { LEGENDS_COLLAGE_IMAGE } from './components/LegendsPackPage';
 import {
@@ -147,7 +149,7 @@ function createDefaultProfile(): UserProfile {
     gems: 500,
     gp: 1250000,
     favoriteTeamId: 'real-madrid',
-    formation: '4-2-1-3',
+    formation: '4-1-3-2',
     managerId: 'mgr_roman',
     playstyle: 'possession',
     captainIndex: 9,
@@ -298,8 +300,8 @@ export default function App() {
 
   const initialJoinCode = useMemo(() => readInitialRoomParam(), []);
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
-  const [bootStage, setBootStage] = useState<'setup' | 'loading' | 'home'>(() =>
-    profile.onboardingComplete ? 'loading' : 'setup'
+  const [bootStage, setBootStage] = useState<'intro' | 'loading' | 'age' | 'login' | 'home'>(
+    'intro'
   );
   const [activeSection, setActiveSection] = useState<MainSection>(() =>
     initialJoinCode ? 'match' : 'home'
@@ -553,6 +555,7 @@ export default function App() {
 
   const initializeGameResources = useCallback(
     async (reportProgress: (pct: number, label: string) => void) => {
+      const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
       const withTimeout = <T,>(p: Promise<T>, ms = 1200) =>
         Promise.race([
           p.catch(() => null),
@@ -567,29 +570,54 @@ export default function App() {
           img.src = src;
         });
 
-      reportProgress(16, 'LOADING BRANDING & HOME ASSETS');
+      const imageSources = [
+        NX_LOADING_HERO_IMAGE,
+        HOME_BG_IMAGE,
+        LEGENDS_COLLAGE_IMAGE,
+        WORLD_CLASSICS_IMAGE,
+        WORLDWIDE_SPECIAL_IMAGE,
+        RONALDO_PHOTO_IMAGE,
+        MESSI_PHOTO_IMAGE,
+        RONALDO_107_CARD_IMAGE,
+        MESSI_106_CARD_IMAGE,
+        NEYMAR_106_CARD_IMAGE,
+        MBAPPE_106_CARD_IMAGE,
+        PELE_102_CARD_IMAGE,
+        CRUYFF_101_CARD_IMAGE,
+        PUSKAS_100_CARD_IMAGE,
+        BATISTUTA_99_CARD_IMAGE,
+        OWEN_98_CARD_IMAGE,
+        BERGKAMP_96_CARD_IMAGE,
+      ];
+
+      const totalAssetTasks = imageSources.length + 2;
+      let completedTasks = 0;
+      const bumpAssetProgress = (label: string) => {
+        completedTasks += 1;
+        const pct = 8 + Math.round((completedTasks / totalAssetTasks) * 52);
+        reportProgress(pct, label);
+      };
+
+      reportProgress(
+        8,
+        online ? 'LOADING PLAYER PORTRAITS & ARENA ART' : 'OFFLINE: LOADING LOCAL ASSETS'
+      );
+
       await Promise.all([
-        withTimeout(document.fonts?.ready ?? Promise.resolve(), 700),
-        withTimeout(loadProcessedTriangleLogo(), 900),
-        withTimeout(preloadImg(HOME_BG_IMAGE), 900),
-        withTimeout(preloadImg(LEGENDS_COLLAGE_IMAGE), 900),
-        withTimeout(preloadImg(WORLD_CLASSICS_IMAGE), 900),
-        withTimeout(preloadImg(WORLDWIDE_SPECIAL_IMAGE), 900),
-        withTimeout(preloadImg(RONALDO_PHOTO_IMAGE), 900),
-        withTimeout(preloadImg(MESSI_PHOTO_IMAGE), 900),
-        withTimeout(preloadImg(RONALDO_107_CARD_IMAGE), 900),
-        withTimeout(preloadImg(MESSI_106_CARD_IMAGE), 900),
-        withTimeout(preloadImg(NEYMAR_106_CARD_IMAGE), 900),
-        withTimeout(preloadImg(MBAPPE_106_CARD_IMAGE), 900),
-        withTimeout(preloadImg(PELE_102_CARD_IMAGE), 900),
-        withTimeout(preloadImg(CRUYFF_101_CARD_IMAGE), 900),
-        withTimeout(preloadImg(PUSKAS_100_CARD_IMAGE), 900),
-        withTimeout(preloadImg(BATISTUTA_99_CARD_IMAGE), 900),
-        withTimeout(preloadImg(OWEN_98_CARD_IMAGE), 900),
-        withTimeout(preloadImg(BERGKAMP_96_CARD_IMAGE), 900),
+        withTimeout(document.fonts?.ready ?? Promise.resolve(), 700).then(() =>
+          bumpAssetProgress('LOADED DISPLAY TYPOGRAPHY')
+        ),
+        withTimeout(loadProcessedTriangleLogo(), 900).then(() =>
+          bumpAssetProgress('LOADED CLUB CREST ASSETS')
+        ),
+        ...imageSources.map((src) =>
+          withTimeout(preloadImg(src), online ? 1100 : 350).then(() =>
+            bumpAssetProgress('LOADING PLAYER CARDS & STADIUM ART')
+          )
+        ),
       ]);
 
-      reportProgress(48, 'BUILDING 3D STADIUM & PLAYERS');
+      reportProgress(64, 'BUILDING 3D STADIUM & SQUAD');
       const liveProfile = latestProfileRef.current;
       const liveCfg = latestInitConfigRef.current;
       try {
@@ -617,14 +645,18 @@ export default function App() {
         console.error('3D stadium initialization warning:', err);
       }
 
-      reportProgress(78, 'SYNCING MATCH SERVERS & CLUB');
-      const [, lbData] = await Promise.all([
-        withTimeout(fetchOpenRooms(), 1000),
-        withTimeout(fetchDailyLeaderboard(), 1000),
-        withTimeout(syncProfileToServer(latestProfileRef.current), 1000),
-      ]);
-      if (lbData && 'entries' in lbData) {
-        setLeaderboard(lbData.entries);
+      if (online) {
+        reportProgress(82, 'SYNCING MATCH SERVERS & CLUB');
+        const [, lbData] = await Promise.all([
+          withTimeout(fetchOpenRooms(), 1000),
+          withTimeout(fetchDailyLeaderboard(), 1000),
+          withTimeout(syncProfileToServer(latestProfileRef.current), 1000),
+        ]);
+        if (lbData && 'entries' in lbData) {
+          setLeaderboard(lbData.entries);
+        }
+      } else {
+        reportProgress(90, 'OFFLINE MODE READY');
       }
 
       reportProgress(100, 'READY FOR KICKOFF');
@@ -895,7 +927,7 @@ export default function App() {
         isPrivate
       );
     } catch {
-      setPvpError('Unable to reach AFOOTBALL multiplayer server.');
+      setPvpError('Unable to reach NX SPORTS multiplayer server.');
     }
   };
 
@@ -908,7 +940,7 @@ export default function App() {
         selectedTeamId
       );
     } catch {
-      setPvpError('Unable to reach AFOOTBALL multiplayer server.');
+      setPvpError('Unable to reach NX SPORTS multiplayer server.');
     }
   };
 
@@ -922,7 +954,7 @@ export default function App() {
         selectedTeamId
       );
     } catch {
-      setPvpError('Unable to reach AFOOTBALL multiplayer server.');
+      setPvpError('Unable to reach NX SPORTS multiplayer server.');
     }
   };
 
@@ -1259,22 +1291,28 @@ export default function App() {
     [updateProfile]
   );
 
-  const handleCompleteFirstTimeSetup = useCallback(
-    (payload: {
-      username: string;
-      dob: string;
-      authProvider: AuthProvider;
-      linkedEmail?: string;
-    }) => {
+  const handleIntroComplete = useCallback(() => setBootStage('loading'), []);
+
+  const handleLoadingComplete = useCallback(() => setBootStage('age'), []);
+
+  const handleConfirmAge = useCallback(
+    (birthMonthYear: string) => {
+      updateProfile((prev) => ({ ...prev, dob: birthMonthYear }));
+      setBootStage('login');
+    },
+    [updateProfile]
+  );
+
+  const handleCompleteLogin = useCallback(
+    (payload: { username: string; authProvider: AuthProvider; linkedEmail?: string }) => {
       updateProfile((prev) => ({
         ...prev,
         username: payload.username,
-        dob: payload.dob,
         authProvider: payload.authProvider,
         linkedEmail: payload.linkedEmail,
         onboardingComplete: true,
       }));
-      setBootStage('loading');
+      setBootStage('home');
     },
     [updateProfile]
   );
@@ -1293,10 +1331,8 @@ export default function App() {
     } catch {
       // ignore quota
     }
-    setBootStage('loading');
+    setBootStage('home');
   }, []);
-
-  const handleLoadingComplete = useCallback(() => setBootStage('home'), []);
 
   const isMenu = hud.phase === 'menu';
   const isPenaltyOverlay =
@@ -1306,18 +1342,28 @@ export default function App() {
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#070A0F]">
-      {bootStage === 'setup' && (
-        <FirstTimeSetupScreen
-          defaultUsername={profile.username}
-          onCompleteNewProfile={handleCompleteFirstTimeSetup}
-          onRecoverProfile={handleRecoverProfile}
-        />
-      )}
+      {bootStage === 'intro' && <NxIntroScreen onComplete={handleIntroComplete} />}
 
       {bootStage === 'loading' && (
         <LoadingScreen
           initializeResources={initializeGameResources}
+          graphicsQuality={graphicsQuality}
+          muted={muted}
+          onChangeGraphicsQuality={setGraphicsQuality}
+          onToggleMute={handleToggleMute}
           onComplete={handleLoadingComplete}
+        />
+      )}
+
+      {bootStage === 'age' && (
+        <AgeVerificationScreen initialDob={profile.dob} onConfirmAge={handleConfirmAge} />
+      )}
+
+      {bootStage === 'login' && (
+        <LoginScreen
+          defaultUsername={profile.username}
+          onCompleteLogin={handleCompleteLogin}
+          onRecoverProfile={handleRecoverProfile}
         />
       )}
 
@@ -1384,6 +1430,7 @@ export default function App() {
             updateProfile((prev) => ({ ...prev, username: name.slice(0, 18) }))
           }
           onToggleMute={handleToggleMute}
+          onReplayStartup={() => setBootStage('intro')}
         />
       )}
 

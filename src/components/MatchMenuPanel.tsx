@@ -166,7 +166,7 @@ export const MatchMenuPanel: React.FC<MatchMenuPanelProps> = ({
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-[10px] sm:text-xs font-bold tracking-[0.24em] text-sky-400 uppercase">
-                AFOOTBALL Match Arena · 11v11 Stadium Action
+                NX SPORTS Match Arena · 11v11 Stadium Action
               </p>
               <h1
                 className={`mt-0.5 font-display font-extrabold tracking-tight text-white ${

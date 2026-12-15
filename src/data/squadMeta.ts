@@ -286,7 +286,7 @@ export function computeCollectiveStrength(
   managerId: string,
   playstyle: TeamPlaystyleId
 ): number {
-  const slots = FORMATIONS[formation]?.slots ?? FORMATIONS['4-2-1-3'].slots;
+  const slots = FORMATIONS[formation]?.slots ?? FORMATIONS['4-1-3-2'].slots;
   const manager = MANAGER_MAP[managerId] ?? MANAGERS[0];
 
   let baseSum = 0;
@@ -317,7 +317,7 @@ export function computeTeamChemistry(
   managerId: string,
   playstyle: TeamPlaystyleId
 ): number {
-  const slots = FORMATIONS[formation]?.slots ?? FORMATIONS['4-2-1-3'].slots;
+  const slots = FORMATIONS[formation]?.slots ?? FORMATIONS['4-1-3-2'].slots;
   const manager = MANAGER_MAP[managerId] ?? MANAGERS[0];
 
   let posPoints = 0;

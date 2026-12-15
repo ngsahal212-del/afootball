@@ -114,11 +114,13 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({
                   <ShieldCheck className="h-3 w-3 text-cyan-400" />
                   <span>
                     Linked:{' '}
-                    {profile.authProvider === 'google'
-                      ? 'Google'
-                      : profile.authProvider === 'facebook'
-                        ? 'Facebook'
-                        : 'Guest Club'}
+                    {profile.authProvider === 'nx'
+                      ? 'NX SPORTS Account'
+                      : profile.authProvider === 'google'
+                        ? 'Play Games'
+                        : profile.authProvider === 'facebook'
+                          ? 'Facebook'
+                          : 'Guest Club'}
                     {profile.linkedEmail ? ` (${profile.linkedEmail})` : ''}
                   </span>
                 </span>
